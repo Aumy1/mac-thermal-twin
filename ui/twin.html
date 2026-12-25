@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D thermal twin</title>
+<style>
+:root { color-scheme: dark; --bg: #131415; --panel: #1b1c1e; --ink: #efefef; --ink2: #a8a9ab; --line: #36383b; --sim: #e76624; --meas: #338ced; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+#app { display: grid; grid-template-columns: minmax(0, 1fr) 336px; height: 100vh; }
+#stage { position: relative; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr) 176px; }
+#scene { background: #2b2e32; position: relative; overflow: hidden; min-height: 0; }
+#scene canvas { display: block; position: absolute; inset: 0; touch-action: none; cursor: grab; } #scene canvas:active { cursor: grabbing; }
+#views { position: absolute; left: 20px; top: 18px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 3; }
+#scale { position: absolute; left: 20px; bottom: 14px; width: 210px; z-index: 3; pointer-events: none; font-size: 13px; color: #c9cacc; }
+#ramp { height: 9px; border-radius: 5px; margin-bottom: 4px; } #scale div:last-child { display: flex; justify-content: space-between; }
+.tag3 { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; font-size: 13px; line-height: 1.25; padding-left: 9px; border-left: 2px solid var(--ink2); text-shadow: 0 0 4px #2b2e32, 0 0 4px #2b2e32, 0 0 4px #2b2e32; }
+.tag3 b { font-weight: 600; } .tag3 span { color: #c9cacc; display: block; font-variant-numeric: tabular-nums; }
+#probe { position: absolute; left: 0; top: 0; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; font-size: 13px; z-index: 4; white-space: nowrap; }
+#plot { border-top: 1px solid var(--line); padding: 10px 20px 8px; position: relative; min-width: 0; }
+#plot canvas { width: 100%; height: 126px; display: block; }
+.legend { display: flex; gap: 18px; font-size: 13px; color: var(--ink2); height: 22px; }
+.legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+#panel { border-left: 1px solid var(--line); background: var(--panel); padding: 20px; overflow-y: auto; }
+h1 { font-size: 17px; font-weight: 650; margin: 0 0 2px; } h2 { font-size: 15px; font-weight: 650; margin: 0 0 8px; }
+.muted { color: var(--ink2); } .small { font-size: 13px; } p { margin: 0; }
+.block { padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--line); }
+.big { font-size: 42px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 14px 0 2px; }
+.pair { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; padding: 3px 0; }
+button, select, input { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--ink2); } button[aria-pressed=true] { background: var(--ink); color: #131415; border-color: var(--ink); font-weight: 600; }
+button.main { background: var(--ink); color: #131415; border-color: var(--ink); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--meas); outline-offset: 2px; }
+select { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; }
+input[type=range] { width: 100%; accent-color: var(--ink); margin: 8px 0; display: block; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tim { display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums; }
+.tim:last-of-type { border-bottom: 0; } .tim input { accent-color: var(--ink); margin: 0; }
+label.check { display: flex; gap: 9px; align-items: center; margin-top: 10px; cursor: pointer; } label.check input { accent-color: var(--ink); }
+a { color: inherit; }
+.tagsim { border: 1px solid var(--ink2); border-radius: 5px; padding: 0 6px; font-size: 13px; font-weight: 600; }
+@media (max-width: 820px) { #app { display: block; height: auto; } #stage { height: 86vh; } #panel { border-left: 0; border-top: 1px solid var(--line); } #views { left: 14px; top: 14px; } #scale { left: 14px; width: 160px; } #plot { padding: 10px 14px; } }
+/* Inside the Mac app the controls are native: toolbar, inspector and a glass bar. */
+.embedded { --l: 0px; --r: 0px; --t: 0px; }
+.embedded #panel, .embedded #views { display: none; }
+.embedded #app { display: block; } .embedded #stage { height: 100vh; }
+.embedded #scale { left: calc(20px + var(--l)); bottom: 18px; }
+.embedded #plot { padding-left: calc(20px + var(--l)); padding-right: calc(20px + var(--r)); }
+.embedded body { user-select: none; -webkit-user-select: none; cursor: default; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="scene"><div id="views" role="group" aria-label="View"></div><div id="tags"></div><div id="probe" hidden></div>
+      <div id="scale"><div id="ramp"></div><div><span id="lo"></span><span id="hi"></span></div></div></div>
+    <div id="plot"><div class="legend" id="legend"></div><canvas id="chart" role="img" aria-label="Chip temperature over time"></canvas></div>
+  </div>
+  <aside id="panel"></aside>
+</div>
+<script>/*THREE*/</script>
+<script>
+"use strict";
+const BOOT = /*BOOT*/null;
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, f) => a + (b - a) * f;
+const num = (v, p = 1) => v == null || !isFinite(v) ? "–" : v.toFixed(p).replace("-", "−");
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function el(tag, props = {}, ...kids) {   // text only, never HTML
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (k === "on") for (const [e, f] of Object.entries(v)) n.addEventListener(e, f); else if (k === "style") n.style.cssText = v; else if (k in n) n[k] = v; else n.setAttribute(k, v); }
+  n.append(...kids.flat().filter(k => k != null && k !== false)); return n;
+}
+async function api(path) {
+  const r = await fetch("/api/" + path, { headers: { "X-Token": BOOT.token } }), j = await r.json();
+  if (!r.ok) throw new Error(j.error || "request failed"); return j;
+}
+
+/* ---------- heat model: a sum of modes, each stepped exactly ---------- */
+const TIMS = ["paste", "graphene", "liquid"];
+function decode(set) {
+  if (set.ready) return set;
+  for (const t of Object.values(set.tims)) t.shape = t.shape.map(s => {
+    const b = atob(s.data), v = new DataView(new ArrayBuffer(b.length));
+    for (let i = 0; i < b.length; i++) v.setUint8(i, b.charCodeAt(i));
+    return Float32Array.from({ length: b.length / 2 }, (_, i) => v.getInt16(i * 2, true) * s.scale);
+  });
+  set.ready = true; return set;
+}
+const goal = (t, i, u, w) => (t.drive[i][0] * u + t.drive[i][1] * w) / t.rate[i];
+const settled = (t, u, w) => t.rate.map((_, i) => goal(t, i, u, w));
+const step = (t, a, dt, u, w) => a.map((v, i) => { const g = goal(t, i, u, w); return g + (v - g) * Math.exp(-t.rate[i] * dt); });
+const chipRise = (t, a) => a.reduce((s, v, i) => s + v * t.chip[i], 0);
+function field(t, a, out) {
+  out.fill(0);
+  a.forEach((v, m) => { const s = t.shape[m]; for (let i = 0; i < out.length; i++) out[i] += v * s[i]; });
+  return out;
+}
+
+/* ---------- colour: dark to light, so it also reads in grey ---------- */
+const STOPS = [[0, 34, 22, 62], [.18, 88, 21, 108], [.38, 156, 42, 98], [.58, 218, 78, 60], [.77, 248, 145, 34], [.92, 250, 210, 90], [1, 255, 250, 205]];
+const LUT = new Float32Array(256 * 3);
+for (let i = 0; i < 256; i++) { const f = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= f)), a = STOPS[k - 1], b = STOPS[k], g = (f - a[0]) / (b[0] - a[0]);
+  for (let c = 0; c < 3; c++) LUT[i * 3 + c] = mix(a[c + 1], b[c + 1], g) / 255; }
+$("ramp").style.background = `linear-gradient(90deg,${STOPS.map(s => `rgb(${s.slice(1)}) ${s[0] * 100}%`)})`;
+
+/* ---------- scene ---------- */
+THREE.ColorManagement.enabled = false;
+const scene = new THREE.Scene(), holder = $("scene");
+let gl;
+try { gl = new THREE.WebGLRenderer({ antialias: true }); }
+catch (e) { holder.append(el("p", { style: "padding:80px 20px" }, "This browser cannot show 3D graphics. The numbers on this page still work.")); throw e; }
+gl.outputColorSpace = THREE.LinearSRGBColorSpace;
+gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setClearColor(0x2b2e32);
+holder.prepend(gl.domElement);
+const cam = new THREE.PerspectiveCamera(32, 1, .5, 400);
+{ // soft studio reflections, built in code
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x4a4e54);
+  const card = (x, y, z, w, h, c) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  card(0, 10, 0, 14, 9, 0xffffff); card(-12, 4, 6, 5, 9, 0xaab4c0); card(12, 5, -4, 4, 10, 0xc9c2b8); card(0, -10, 0, 12, 12, 0x3a3d42);
+  const p = new THREE.PMREMGenerator(gl); scene.environment = p.fromScene(s, .05).texture; p.dispose();
+}
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-10, 26, 16); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xdfe6f0, 1.2); fill.position.set(6, -20, 8); scene.add(fill);
+const std = (color, rough = .5, metal = .55, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, transparent: true, ...extra });
+const MAC = BOOT.mac, W = MAC.w / 10, D = MAC.d / 10, KX = W / 30.4, KZ = D / 21.6, wx = x => x / 10 - W / 2, wz = y => D / 2 - y / 10;   // mm to scene
+function plate(w, d, h, r, mat, hole) {      // rounded slab, bottom at y = 0
+  const round = (S, a, b, q) => { S.moveTo(-a + q, -b); S.lineTo(a - q, -b); S.absarc(a - q, -b + q, q, -Math.PI / 2, 0); S.lineTo(a, b - q); S.absarc(a - q, b - q, q, 0, Math.PI / 2); S.lineTo(-a + q, b); S.absarc(-a + q, b - q, q, Math.PI / 2, Math.PI); S.lineTo(-a, -b + q); S.absarc(-a + q, -b + q, q, Math.PI, 1.5 * Math.PI); return S; };
+  const s = round(new THREE.Shape(), w / 2, d / 2, r), bev = Math.min(.05, h / 3);
+  if (hole) s.holes.push(round(new THREE.Path(), hole[0] / 2, hole[1] / 2, hole[2]));
+  const g = new THREE.ExtrudeGeometry(s, { depth: h - 2 * bev, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 2, curveSegments: 10 });
+  g.rotateX(-Math.PI / 2); g.translate(0, bev, 0);
+  return new THREE.Mesh(g, mat);
+}
+const at = (m, x, y, z) => (m.position.set(x, y, z), m);
+
+// Parts that are drawn for orientation only. They are not in the heat model.
+const body = std(0x5b6066, .38, .7), black = std(0x24262a, .5, .25), board = std(0x2f3f39, .7, .1), cell = std(0x303338, .42, .25), silver = std(0xc6cad0, .35, .7), gold = std(0xd0a75a, .4, .7), keyMat = std(0x1b1d20, .7, .1);
+const rim = new THREE.Group(), guts = new THREE.Group(), deck = new THREE.Group(), lid = new THREE.Group();
+rim.add(plate(W + .36, D + .36, .5, 1.28, body, [W + .04, D + .04, 1.12]));
+for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) { const f = new THREE.Mesh(new THREE.CylinderGeometry(.62, .62, .1, 32), black); f.position.set(x, -.05, z); rim.add(f); }
+{ // logic board along the hinge, batteries along the front, no fan
+  guts.add(at(plate(27.6, 8.4, .1, .5, board), 0, .1, -5.6));
+  const chip = (x, z, w, d, h, m) => guts.add(at(plate(w, d, h, .12, m), x, .2, z));
+  chip(.2, -4.6, 4.6, 3.6, .16, black); chip(-4.6, -5, 1.1, 1.7, .12, silver); chip(-6.1, -5, 1.1, 1.7, .12, silver);
+  chip(-10.3, -6.6, 4.4, 3.2, .14, black); chip(-10.3, -3.1, 3.2, 1.9, .12, black); chip(5.6, -7.2, 3.4, 2.2, .14, black); chip(10.2, -5.6, 4.6, 4.2, .14, black); chip(4.9, -3.6, 1.6, 1.6, .1, black);
+  const rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), bits = new THREE.InstancedMesh(new THREE.BoxGeometry(.26, .08, .14), std(0x8a7d68, .6, .3), 90), o = new THREE.Object3D();
+  for (let i = 0; i < 90; i++) { o.position.set(mix(-7.6, 7.6, rnd()), .24, rnd() < .5 ? mix(-9.4, -8.6, rnd()) : mix(-2.5, -1.8, rnd())); o.rotation.y = rnd() < .5 ? 0 : Math.PI / 2; o.updateMatrix(); bits.setMatrixAt(i, o.matrix); }
+  guts.add(bits);
+  for (const [x, z] of [[-13.2, -9.1], [-7.7, -9.1], [7.8, -9.1], [13.2, -9.1], [-13.2, -2], [-3.4, -2], [3.4, -2], [13.2, -2]]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .1, 20), gold); s.position.set(x, .25, z); guts.add(s); }
+  for (const s of [-1, 1]) { guts.add(at(plate(3.9, 8, .34, .35, cell), s * 2.25, 0, 3.8)); for (const z of [1.7, 5.9]) guts.add(at(plate(6.2, 3.9, .34, .35, cell), s * 7.9, 0, z)); guts.add(at(plate(1.7, 8, .34, .5, black), s * 12.9, 0, 3.8)); }
+  guts.add(at(plate(1.1, 5.2, .05, .1, black), 0, .36, .6)); guts.add(at(plate(5.4, .8, .12, .15, silver), 0, 0, 9.1));
+}
+guts.scale.set(KX, 1, KZ);
+{ // keyboard deck, with speaker margins that grow with the case
+  deck.add(plate(W + .36, D + .36, .22, 1.28, body)); deck.add(at(plate(27.4, 10.8, .03, .4, keyMat), 0, .215, -3.4)); deck.add(at(plate(12.6 * KX, 7.9 * KZ, .03, .5, std(0x656b72, .32, .6)), 0, .215, 6.2 * KZ));
+  const w = 1.72, keys = [];
+  for (let r = 0; r < 6; r++) { const z = -7.9 + r * 1.8, off = [0, 0, .5, .8, 1.25, 0][r];
+    if (r === 5) { [[-12.6, 1], [-10.8, 1], [-9, 1], [-6.95, 1.25], [0, 6.1], [6.95, 1.25], [9, 1], [10.8, 1], [12.6, 1]].forEach(([x, k]) => keys.push([x, z, k])); continue; }
+    const left = -13.45, n = 14, first = 1 + off / 1.0;
+    let x = left; const widths = Array(n).fill(1); widths[0] = first; const extra = (26.9 - (widths.reduce((s, k) => s + k * w, 0) + (n - 1) * .18)) / w; widths[n - 1] += extra;
+    for (const k of widths) { if (k > .35) keys.push([x + k * w / 2, z, k]); x += k * w + .18; } }
+  const im = new THREE.InstancedMesh(plate(w, 1.56, .1, .2, keyMat).geometry, std(0x2e3135, .55, .15), keys.length), o = new THREE.Object3D();
+  keys.forEach(([x, z, k], i) => { o.position.set(x, .235, z); o.scale.set(k, 1, 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); deck.add(im);
+}
+const screen = document.createElement("canvas"); screen.width = 1024; screen.height = 640;
+const screenTex = new THREE.CanvasTexture(screen); screenTex.anisotropy = 8;
+{ // lid, hinged at the back edge of the deck
+  const slab = new THREE.Group(); slab.add(plate(W + .36, D + .36, .3, 1.28, body)); slab.add(at(plate(W - .5, D - .5, .03, .9, black), 0, -.02, 0));
+  const g = new THREE.PlaneGeometry(W - 1.6, D - 3.6), face = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: screenTex, transparent: true }));
+  face.rotation.x = Math.PI / 2; face.rotation.z = Math.PI; face.scale.x = -1; face.scale.y = -1; face.position.set(0, -.045, 0); face.material.side = THREE.DoubleSide; slab.add(face);
+  slab.position.z = D / 2; lid.add(slab); lid.position.set(0, .26, -D / 2); deck.add(lid);
+}
+scene.add(rim, guts, deck);
+
+/* ---------- simulated layers: every coloured surface comes from the solver ---------- */
+const INFO = ["Aluminium case", "Graphite spreader", "Thermal interface", "Silicon die"];
+let geo = null, heat = [], heatCut = [];
+function buildLayers(model) {
+  const nx = model.x.length - 1, ny = model.y.length - 1, mid = e => e.slice(1).map((v, i) => (v + e[i]) / 2), xm = mid(model.x), ym = mid(model.y);
+  let base = 0;
+  geo = { cells: 0 };
+  const make = (L, li, start, cut) => {
+    const I = xm.map((v, i) => v > L.x[0] && v < L.x[1] ? i : -1).filter(i => i >= 0), J = ym.map((v, j) => v > L.y[0] && v < L.y[1] ? j : -1).filter(j => j >= 0);
+    const i0 = I[0], j0 = J[0], w = I.length, d = J.length, jc = cut ? J.findIndex(j => ym[j] > MAC.y) : 0;
+    const pos = [], src = [[]], nodes = new Map(), idx = []; src.pop();
+    const node = (i, j, k) => { const key = `${i},${j},${k}`; let n = nodes.get(key); if (n !== undefined) return n;
+      const list = []; for (const a of [i - 1, i]) for (const b of [j - 1, j]) for (const c of [k - 1, k]) if (a >= 0 && a < w && b >= jc && b < d && c >= 0 && c < L.cells) list.push(start + (c * d + b) * w + a);
+      let x = wx(model.x[i0 + i]), z = wz(model.y[j0 + j]);
+      if (li === 0) { const r = 1.1, cx = W / 2 - r, cz = D / 2 - r, ex = Math.abs(x) - cx, ez = Math.abs(z) - cz; if (ex > 0 && ez > 0 && Math.hypot(ex, ez) > r) { const q = r / Math.hypot(ex, ez); x = Math.sign(x) * (cx + ex * q); z = Math.sign(z) * (cz + ez * q); } }
+      n = pos.length / 3; pos.push(x, k / L.cells, z); src.push(list); nodes.set(key, n); return n; };
+    const quad = (a, b, c, e) => idx.push(a, b, c, a, c, e);
+    for (let j = jc; j < d; j++) for (let i = 0; i < w; i++) {
+      quad(node(i, j, L.cells), node(i + 1, j, L.cells), node(i + 1, j + 1, L.cells), node(i, j + 1, L.cells));
+      quad(node(i, j, 0), node(i, j + 1, 0), node(i + 1, j + 1, 0), node(i + 1, j, 0)); }
+    for (let k = 0; k < L.cells; k++) {
+      for (let i = 0; i < w; i++) { quad(node(i, jc, k), node(i + 1, jc, k), node(i + 1, jc, k + 1), node(i, jc, k + 1)); quad(node(i, d, k), node(i, d, k + 1), node(i + 1, d, k + 1), node(i + 1, d, k)); }
+      for (let j = jc; j < d; j++) { quad(node(0, j, k), node(0, j, k + 1), node(0, j + 1, k + 1), node(0, j + 1, k)); quad(node(w, j, k), node(w, j + 1, k), node(w, j + 1, k + 1), node(w, j, k + 1)); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    m.userData = { li, src, temp: new Float32Array(src.length) }; scene.add(m);
+    if (cut || li) { const x0 = wx(L.x[0]), x1 = wx(L.x[1]), z0 = wz(L.y[1]), z1 = wz(cut ? model.y[j0 + jc] : L.y[0]), b = new THREE.BoxGeometry(x1 - x0, 1, z1 - z0); b.translate((x0 + x1) / 2, .5, (z0 + z1) / 2);
+      if (!(cut && li === 0)) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(b), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: cut ? .75 : .3 })));
+      else m.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([[x0, 0], [x1, 0], [x1, 1], [x0, 1], [x0, 0]].map(q => new THREE.Vector3(q[0], q[1], z1))), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75 }))); }
+    return m;
+  };
+  for (const m of [...heat, ...heatCut]) { scene.remove(m); m.geometry.dispose(); }
+  heat = []; heatCut = [];
+  model.layers.forEach((L, li) => { const n = xm.filter(v => v > L.x[0] && v < L.x[1]).length * ym.filter(v => v > L.y[0] && v < L.y[1]).length * L.cells;
+    heat.push(make(L, li, base, false)); heatCut.push(make(L, li, base, true)); base += n; });
+  geo.cells = base; rise = new Float32Array(base);
+  geo.start = []; let s = 0; model.layers.forEach(L => { geo.start.push(s); s += xm.filter(v => v > L.x[0] && v < L.x[1]).length * ym.filter(v => v > L.y[0] && v < L.y[1]).length * L.cells; }); geo.start.push(s);
+}
+let rise = new Float32Array(0);
+function paint(room, lo, hi) {
+  for (const m of view.cut ? heatCut : heat) { const { src, temp } = m.userData, c = m.geometry.attributes.color.array;
+    for (let i = 0; i < src.length; i++) { let s = 0; for (const k of src[i]) s += rise[k]; const t = room + s / src[i].length; temp[i] = t;
+      const q = clamp(Math.round((t - lo) / (hi - lo) * 255), 0, 255) * 3; c[i * 3] = LUT[q]; c[i * 3 + 1] = LUT[q + 1]; c[i * 3 + 2] = LUT[q + 2]; }
+    m.geometry.attributes.color.needsUpdate = true; }
+}
+
+/* ---------- views ---------- */
+// y: layer base heights, h: drawn thickness, both exaggerated so that thin layers can be seen
+const VIEWS = {
+  whole: { name: "Whole Mac", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, deck: .52, open: 1.92, solid: 1, inside: 1, cam: [-.5, 1.2, 84], look: [0, 7.6, -3] },
+  exploded: { name: "Exploded", y: [0, 4.4, 7, 8.8], h: [.4, .3, .22, .5], guts: 18, deck: 30, open: 1.92, solid: 0, inside: 1, cam: [-.5, 1.14, 86], look: [0, 7.6, 0] },
+  cutaway: { name: "Cutaway", y: [0, 1.5, 2.4, 2.9], h: [1.5, .9, .5, 1.3], guts: 14, deck: 24, open: 1.92, solid: 0, inside: 0, cut: true, cam: [-.16, 1.3, 27], look: [.6, 1.7, -4.6] },
+  underside: { name: "Underside", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, deck: .52, open: 0, solid: 1, inside: 1, cam: [-.4, 2.3, 64], look: [0, .4, 0] },
+};
+let view = VIEWS.exploded, now = null, orbit = { th: -.55, ph: 1.2, r: 66, look: [0, 6, -3] }, moved = false;
+const copy = v => ({ ...v, y: [...v.y], h: [...v.h] });
+function setView(key, jump) {
+  view = VIEWS[key]; moved = false; if (jump || !now) { now = copy(view); [orbit.th, orbit.ph, orbit.r] = view.cam; orbit.look = [...view.look]; }
+  document.querySelectorAll("#views button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === key));
+}
+for (const [k, v] of Object.entries(VIEWS)) $("views").append(el("button", { "data-v": k, on: { click: () => setView(k) } }, v.name));
+const allMats = g => { const s = new Set(); g.traverse(o => o.material && s.add(o.material)); return [...s]; };
+// deck and guts fade separately, so they need their own copies of shared materials
+for (const g of [guts, deck]) { const own = new Map(); g.traverse(o => { if (!o.material) return; if (!own.has(o.material)) own.set(o.material, o.material.clone()); o.material = own.get(o.material); }); }
+const deckMats = allMats(deck), gutMats = allMats(guts);
+function pose(dt) {
+  const f = calm ? 1 : 1 - Math.exp(-dt * 4.2);
+  for (const k of ["guts", "deck", "open", "solid", "inside"]) now[k] = mix(now[k], view[k], f);
+  for (let i = 0; i < 4; i++) { now.y[i] = mix(now.y[i], view.y[i], f); now.h[i] = mix(now.h[i], view.h[i], f); }
+  if (!moved) { const zoom = Math.max(1, 1.25 / ((holder.clientWidth - inset.l - inset.r) / Math.max(1, holder.clientHeight - inset.t))); orbit.th = mix(orbit.th, view.cam[0], f); orbit.ph = mix(orbit.ph, view.cam[1], f); orbit.r = mix(orbit.r, view.cam[2] * zoom, f); }
+  orbit.look = orbit.look.map((v, i) => mix(v, view.look[i], f));
+  heat.forEach((m, i) => { m.visible = !view.cut; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
+  heatCut.forEach((m, i) => { m.visible = !!view.cut; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
+  rim.visible = !view.cut; rim.position.y = now.y[0];
+  guts.position.y = now.guts; deck.position.y = now.deck; lid.rotation.x = -now.open;
+  for (const [g, mats, o] of [[deck, deckMats, now.solid], [guts, gutMats, now.inside]]) { g.visible = o > .02; for (const m of mats) { m.opacity = o; m.transparent = o < .99; m.depthWrite = o > .5; } }
+  const s = Math.sin(orbit.ph); cam.position.set(orbit.look[0] + orbit.r * s * Math.sin(orbit.th), orbit.look[1] + orbit.r * Math.cos(orbit.ph), orbit.look[2] + orbit.r * s * Math.cos(orbit.th)); cam.lookAt(...orbit.look);
+}
+{ // drag to turn, wheel or pinch to zoom, hover to read a temperature
+  const c = gl.domElement, down = new Map(); let gap = 0;
+  c.addEventListener("pointerdown", e => { c.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+  const up = e => down.delete(e.pointerId); c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+  c.addEventListener("pointermove", e => { const p = down.get(e.pointerId); if (!p) { hover = [e.offsetX, e.offsetY]; return; } hover = null;
+    const dx = e.clientX - p[0], dy = e.clientY - p[1]; down.set(e.pointerId, [e.clientX, e.clientY]); moved = true;
+    if (down.size === 1) { orbit.th -= dx * .007; orbit.ph = clamp(orbit.ph - dy * .007, .12, 3.02); }
+    else { const [a, b] = [...down.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) orbit.r = clamp(orbit.r * gap / g, 14, 140); gap = g; } });
+  c.addEventListener("pointerleave", () => hover = null);
+  c.addEventListener("wheel", e => { e.preventDefault(); moved = true; orbit.r = clamp(orbit.r * Math.exp(e.deltaY * .001), 14, 140); }, { passive: false });
+}
+let hover = null; const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
+function probe() {
+  const box = $("probe"); if (!hover) { box.hidden = true; return; }
+  pt.set(hover[0] / holder.clientWidth * 2 - 1, 1 - hover[1] / holder.clientHeight * 2); ray.setFromCamera(pt, cam);
+  const solid = [...(view.cut ? heatCut : heat), ...(now.solid > .5 ? [deck] : []), ...(now.inside > .5 ? [guts] : [])];
+  const h = ray.intersectObjects(solid, true)[0];
+  if (!h || !h.object.userData.temp) { box.hidden = true; return; }
+  const t = h.object.userData.temp; box.textContent = `${layerName(h.object.userData.li)}: ${num((t[h.face.a] + t[h.face.b] + t[h.face.c]) / 3)} °C`;
+  box.hidden = false; box.style.transform = `translate(${Math.min(hover[0] + 14, holder.clientWidth - box.offsetWidth - 6)}px,${Math.max(4, hover[1] - 34)}px)`;
+}
+
+/* ---------- labels ---------- */
+const layerName = i => i === 2 ? state.model.tims[state.tim].name : INFO[i];
+const tags = [0, 1, 2, 3, 4].map(() => { const n = el("div", { className: "tag3" }, el("b"), el("span")); $("tags").append(n); return n; });
+const v3 = new THREE.Vector3();
+function placeTags() {
+  const show = view.solid < .5, dz = wz(MAC.y), half = [W / 2, MAC.sw / 20, .63, .63, 13.8 * KX], z = view.cut ? dz : 0, zs = [6, dz, dz, dz, -2], h = holder.clientHeight, w = holder.clientWidth;
+  const spots = tags.map((n, i) => { const on = show && (i < 4 || now.inside > .5); n.hidden = !on; if (!on) return null;
+    const y = i < 4 ? now.y[i] + now.h[i] / 2 : now.guts + .2; v3.set(view.cut ? [7.4, 6.4, .7, .7][i] : half[i], y, view.cut ? z : zs[i]).project(cam);
+    n.firstChild.textContent = i < 4 ? layerName(i) : "Logic board and batteries";
+    let s = "Not in the heat model"; if (i < 4) { let lo = Infinity, hi = -Infinity; for (let k = geo.start[i]; k < geo.start[i + 1]; k++) { lo = Math.min(lo, rise[k]); hi = Math.max(hi, rise[k]); } lo += state.room; hi += state.room; s = hi - lo < .15 ? `${num(hi)} °C` : `${num(lo)} to ${num(hi)} °C`; }
+    n.lastChild.textContent = s; return { n, x: (v3.x + 1) / 2 * w + 10, y: (1 - v3.y) / 2 * h - 17 }; }).filter(Boolean).sort((a, b) => a.y - b.y);
+  spots.forEach((s, i) => { if (i) s.y = Math.max(s.y, spots[i - 1].y + 38); s.x = clamp(s.x, inset.l + 6, w - inset.r - s.n.offsetWidth - 6); s.n.style.transform = `translate(${s.x}px,${s.y}px)`; });
+}
+
+/* ---------- heat path: dots per watt, following the route heat takes ---------- */
+const DOTS = 160, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff3d0 }), DOTS), seeds = Array.from({ length: DOTS }, (_, i) => ({ p: i / DOTS, a: Math.random() * 6.283, d: Math.sqrt(Math.random()), x: Math.random() - .5, z: Math.random() - .5 })), dotObj = new THREE.Object3D();
+dots.frustumCulled = false; scene.add(dots);
+let flowClock = 0;
+function flow(dt) {
+  const on = state.flow && view.solid < .5 && state.watts > .3; dots.visible = on; if (!on) return;
+  if (!calm) flowClock += dt * .16;
+  const n = Math.min(DOTS, Math.round(state.watts * 8)), cx = wx(MAC.x), cz = wz(MAC.y), y = now.y, h = now.h;
+  for (let i = 0; i < DOTS; i++) { const s = seeds[i], u = (s.p + flowClock) % 1, sx = Math.cos(s.a) * s.d, sz = Math.sin(s.a) * s.d;
+    const ax = cx + s.x * 1.1, az = cz + s.z * 1.1, bx = cx + sx * 6, bz = cz + sz * 3.6, ex = clamp(bx + sx * 9, .6 - W / 2, W / 2 - .6), ez = clamp(bz + sz * 8 + 3 * s.d, .6 - D / 2, D / 2 - .6);
+    let x, yy, z; const seg = (a, b) => clamp((u - a) / (b - a), 0, 1);
+    if (u < .25) { x = ax; z = az; yy = mix(y[3], y[1] + h[1], seg(0, .25)); } else if (u < .48) { const f = seg(.25, .48); x = mix(ax, bx, f); z = mix(az, bz, f); yy = y[1] + h[1] + .1; }
+    else if (u < .6) { x = bx; z = bz; yy = mix(y[1], y[0] + h[0], seg(.48, .6)); } else if (u < .85) { const f = seg(.6, .85); x = mix(bx, ex, f); z = mix(bz, ez, f); yy = y[0] + h[0] + .1; } else { x = ex; z = ez; yy = mix(y[0], y[0] - 2.2, seg(.85, 1)); }
+    if (view.cut) { const p1 = cx + s.x * 1.1, p2 = cx + (s.x < 0 ? -1 : 1) * s.d * 5.6, p3 = p2 + (s.x < 0 ? -1 : 1) * s.d * 6, q = .2 + (s.p * 37 % 1) * .6; z = cz + .06;
+      if (u < .3) { x = p1; yy = mix(y[3] + h[3] * q, y[1] + h[1] * q, seg(0, .3)); } else if (u < .55) { x = mix(p1, p2, seg(.3, .55)); yy = y[1] + h[1] * q; }
+      else if (u < .68) { x = p2; yy = mix(y[1] + h[1] * q, y[0] + h[0] * q, seg(.55, .68)); } else if (u < .85) { x = mix(p2, p3, seg(.68, .85)); yy = y[0] + h[0] * q; } else { x = p3; yy = mix(y[0] + h[0] * q, -1.2, seg(.85, 1)); } }
+    dotObj.position.set(x, yy, z); const k = i * 7 % DOTS < n ? (view.cut ? .5 : 1) * (1 - seg(.9, 1)) : 0; dotObj.scale.setScalar(k || 1e-4); dotObj.updateMatrix(); dots.setMatrixAt(i, dotObj.matrix); }
+  dots.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- state and time ---------- */
+const state = { mode: "sandbox", tim: "paste", model: null, sets: {}, which: "assumed", room: 21, watts: 0, other: 3, power: 10, load: true, speed: 20, t: 0, a: null, flow: true, hist: [], run: null, idx: 0, playing: true, top: 60, runs: BOOT.runs || [] };
+const SPEEDS = { sandbox: [1, 20, 100], replay: [1, 20, 100] };
+function useSet(which) { state.which = which; state.model = decode(state.sets[which]); if (!geo) buildLayers(state.model); if (state.run) solveRun(); else resetSandbox(); }
+function resetSandbox(keep) { const m = state.model; if (!keep || !state.a) { state.t = 0; state.a = Object.fromEntries(TIMS.map(k => [k, settled(m.tims[k], .5, state.other)])); state.hist = state.mode === "sandbox" ? [[0, state.room + chipRise(m.tims[state.tim], state.a[state.tim])]] : []; } }
+function solveRun() {   // simulate the whole recording once per TIM, then scrub freely
+  const r = state.run, m = state.model, mean = v => v.reduce((s, x) => s + x, 0) / v.length, n = Math.max(1, r.phase.findIndex(p => p !== "idle"));
+  const u0 = mean(r.soc.slice(0, n)), w0 = mean(r.other.slice(0, n)); r.a = {}; r.sim = {};
+  for (const k of TIMS) { const t = m.tims[k]; let a = settled(t, u0, w0); r.a[k] = []; r.sim[k] = [];
+    r.t.forEach((time, i) => { a = step(t, a, i ? time - r.t[i - 1] : 0, r.soc[i], r.other[i]); r.a[k].push(a); r.sim[k].push(r.room + chipRise(t, a)); }); }
+}
+function advance(dt) {
+  const m = state.model;
+  if (state.mode === "sandbox") {
+    const target = state.load ? state.power : .5, sim = dt * state.speed; state.watts = target;
+    for (const k of TIMS) state.a[k] = step(m.tims[k], state.a[k], sim, target, state.other);
+    state.t += sim; const last = state.hist[state.hist.length - 1];
+    if (!last || state.t - last[0] >= state.speed * .1) state.hist.push([state.t, state.room + chipRise(m.tims[state.tim], state.a[state.tim])]);
+    if (state.hist.length > 1500) state.hist = state.hist.filter((_, i) => i % 2 === 0);
+  } else if (state.mode === "replay") { const r = state.run, end = r.t[r.t.length - 1];
+    if (state.playing) { state.t += dt * state.speed; if (state.t >= end) { state.t = end; state.playing = false; drawPanel(); } }
+    let i = state.idx; if (r.t[i] > state.t) i = 0; while (i < r.t.length - 1 && r.t[i + 1] <= state.t) i++; state.idx = i; state.a = Object.fromEntries(TIMS.map(k => [k, r.a[k][i]])); state.watts = r.soc[i]; state.other = r.other[i]; }
+}
+async function pollLive() {
+  if (state.mode !== "live") return;
+  try { const s = await api("status/" + state.live.n), L = state.live, m = state.model;
+    for (const q of s.samples) { const w = q.system_w != null ? Math.max(0, q.system_w - q.soc_w) : 3;
+      if (!L.n) { state.a = Object.fromEntries(TIMS.map(k => [k, settled(m.tims[k], q.soc_w, w)])); state.room = q.die_c - chipRise(m.tims.paste, state.a.paste); }
+      else for (const k of TIMS) state.a[k] = step(m.tims[k], state.a[k], q.t_s - L.last, q.soc_w, w);
+      L.last = state.t = q.t_s; L.n++; state.watts = q.soc_w; state.other = w; state.hist.push([q.t_s, state.room + chipRise(m.tims[state.tim], state.a[state.tim]), q.die_c]); }
+    if (s.state === "done" || s.state === "error") { L.over = s.state; drawPanel(); return; }
+  } catch { state.live.over = "lost"; drawPanel(); return; }
+  setTimeout(pollLive, 1000);
+}
+
+/* ---------- panel ---------- */
+const R = {}, runTitle = r => `${r.label} (test ${r.id})`;
+async function pick(value) {
+  if (value === "sandbox") { state.mode = "sandbox"; state.run = null; state.room = 21; state.other = 3; state.a = null; resetSandbox(); }
+  else if (value === "live") { state.mode = "live"; state.run = null; state.a = null; state.hist = []; state.live = { n: 0, last: 0 }; resetSandbox(); pollLive(); }
+  else { const id = +value; if (!state.loaded || state.loaded.id !== id) { R.busy.hidden = false; try { state.loaded = { id, ...(BOOT.token ? await api("twin/" + id) : BOOT.data) }; } catch (e) { R.busy.textContent = e.message; return; } }
+    state.sets.fitted = state.loaded.fitted; state.run = state.loaded.run; state.mode = "replay"; state.room = state.run.room; state.t = 0; state.idx = 0; state.playing = true;
+    useSet(state.sets.fitted ? "fitted" : "assumed"); if (state.speed === 1) state.speed = 20; }
+  if (state.mode !== "replay" && state.which === "fitted") useSet("assumed"); if (state.mode === "live" && state.which === "gap") useSet("assumed");
+  drawPanel();
+}
+function drawPanel() {
+  const s = state, seg = (items, cur, f) => el("div", { className: "row" }, items.map(([v, n]) => el("button", { "aria-pressed": String(v === cur), on: { click: () => { f(v); drawPanel(); } } }, n)));
+  const options = [["sandbox", "Try it yourself"], ...(BOOT.live ? [["live", "Live test"]] : []), ...s.runs.map(r => [String(r.id), runTitle(r)])];
+  const src = el("select", { "aria-label": "Source", on: { change: e => pick(e.target.value) } }, options.map(([v, n]) => el("option", { value: v }, n))); src.value = s.mode === "replay" ? String(s.loaded.id) : s.mode;
+  R.die = el("div", { className: "big" }); R.meas = el("div"); R.case = el("span"); R.pw = el("span"); R.time = el("span"); R.busy = el("p", { className: "small muted", style: "margin-top:8px", hidden: true }, "Building the model for this test. This takes a few seconds."); R.err = el("span");
+  const kids = [el("h1", {}, "3D thermal twin"), el("p", { className: "small muted" }, `${MAC.size}-inch MacBook Air, no fan, simplified. `, BOOT.token && !BOOT.embedded && el("a", { href: "/" }, "Back to tests")), el("div", { style: "margin-top:14px" }, src), R.busy,
+    R.die, el("p", { className: "small muted" }, "Simulated chip temperature"), el("div", { style: "margin-top:12px" }, s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Measured chip"), R.meas), s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Simulated minus measured"), R.err),
+      el("div", { className: "pair" }, el("span", {}, "Case, hottest point"), R.case), el("div", { className: "pair" }, el("span", {}, "Chip power"), R.pw), el("div", { className: "pair" }, el("span", {}, "Time"), R.time))];
+  if (s.mode === "sandbox") {
+    const out = el("span", {}, `${s.power} W`), sl = el("input", { type: "range", min: 1, max: 25, step: 1, value: s.power, "aria-label": "Load power in watts", on: { input: e => { s.power = +e.target.value; out.textContent = `${s.power} W`; } } });
+    kids.push(el("div", { className: "block" }, el("div", { className: "pair" }, el("h2", { style: "margin:0" }, "Load power"), out), sl, el("div", { className: "row" }, el("button", { className: "main", on: { click: () => { s.load = !s.load; drawPanel(); } } }, s.load ? "Turn load off" : "Turn load on"), el("button", { on: { click: () => { resetSandbox(); } } }, "Start again"))),
+      el("div", { className: "block" }, el("h2", {}, "Under the chip"), seg([["assumed", "Touching the case"], ["gap", "Air gap"]], s.which, useSet), el("p", { className: "small muted", style: "margin-top:8px" }, s.which === "gap" ? "1.25 mm of still air sits between the spreader and the bottom lid. A real Mac also loses heat through the keyboard side, which is not modelled, so this reads far too hot." : "The spreader is joined to the bottom lid, as it would be with a thermal pad.")));
+  }
+  if (s.mode === "replay") { R.scrub = el("input", { type: "range", min: 0, max: s.run.t[s.run.t.length - 1], step: 1, value: s.t, "aria-label": "Time in the recording", on: { input: e => { s.t = +e.target.value; s.playing = false; R.play.textContent = "Play"; } } });
+    R.play = el("button", { className: "main", on: { click: () => { const end = s.run.t[s.run.t.length - 1]; if (!s.playing && s.t >= end) s.t = 0; s.playing = !s.playing; drawPanel(); } } }, s.playing ? "Pause" : "Play");
+    kids.push(el("div", { className: "block" }, el("h2", {}, "Recording ", s.run.simulated && el("span", { className: "tagsim" }, "Simulated data")), R.scrub, R.play)); }
+  if (s.mode === "live") kids.push(el("div", { className: "block" }, el("p", {}, { done: "The test is finished.", error: "The test stopped with an error.", lost: "Lost contact with the app." }[s.live.over] || "Following the test as it runs."), el("p", { className: "small muted", style: "margin-top:6px" }, "Room temperature is set so that the first reading matches.")));
+  else kids.push(el("div", { style: "margin-top:12px" }, seg(SPEEDS[s.mode].map(v => [v, v === 1 ? "Real time" : `${v}×`]), s.speed, v => s.speed = v)));
+  R.tims = {}; kids.push(el("div", { className: "block" }, el("h2", {}, "Thermal interface material"), TIMS.map(k => { const t = s.model.tims[k]; R.tims[k] = el("span"); return el("label", { className: "tim" }, el("input", { type: "radio", name: "tim", checked: k === s.tim, on: { change: () => { s.tim = k; if (s.mode === "sandbox") s.hist = []; drawPanel(); } } }), el("span", {}, t.name, el("span", { className: "small muted", style: "display:block" }, `${t.k} W/mK, ${t.t_mm.toFixed(2)} mm`)), R.tims[k]); }), R.timNote = el("p", { className: "small muted", style: "margin-top:8px" })));
+  if (s.mode === "replay") kids.push(el("div", { className: "block" }, el("h2", {}, "Model"), s.sets.fitted ? seg([["fitted", "Fitted to this Mac"], ["assumed", "Assumed values"]], s.which, useSet) : null, el("p", { className: "small muted", style: "margin-top:8px" }, s.which === "fitted" ? "Airflow, heat capacity and chip package resistance were tuned to this same recording, so a close match is expected." : s.sets.fitted ? "Nothing is tuned. This shows how far textbook values get you." : "This test was too short to tune the model, so it uses textbook values.")));
+  kids.push(el("div", { className: "block" }, el("label", { className: "check", style: "margin-top:0" }, el("input", { type: "checkbox", checked: s.flow, on: { change: e => s.flow = e.target.checked } }), "Show the heat path"), el("p", { className: "small muted", style: "margin-top:10px" }, "Layers are drawn thicker than they are. Temperatures are solved at true thickness. The dots show the route heat takes and are an illustration.")));
+  $("panel").replaceChildren(...kids);
+  const lines = [["Simulated", "var(--sim)"], ...(s.mode === "sandbox" ? [] : [["Measured", "var(--meas)"]])];
+  $("legend").replaceChildren(el("span", {}, "Chip temperature, °C"), ...lines.map(([n, c]) => el("span", {}, el("i", { style: `background:${c}` }), n)));
+}
+function readouts() {
+  const s = state, die = s.room + chipRise(s.model.tims[s.tim], s.a[s.tim]); let hot = -Infinity; for (let k = 0; k < geo.start[1]; k++) hot = Math.max(hot, rise[k]);
+  R.die.textContent = `${num(die)} °C`; R.case.textContent = `${num(s.room + hot)} °C`; R.pw.textContent = `${num(s.watts)} W`; R.time.textContent = clock(s.t);
+  const meas = s.mode === "replay" ? s.run.die[s.idx] : s.mode === "live" && s.hist.length ? s.hist[s.hist.length - 1][2] : null;
+  if (s.mode !== "sandbox") { R.meas.textContent = `${num(meas)} °C`; R.err.textContent = meas == null ? "–" : `${die > meas ? "+" : ""}${num(die - meas)} °C`; }
+  if (R.scrub && s.mode === "replay" && s.playing) R.scrub.value = s.t;
+  const p = s.mode === "sandbox" ? s.power : s.watts; for (const k of TIMS) R.tims[k].textContent = `${num(s.room + chipRise(s.model.tims[k], settled(s.model.tims[k], p, s.other)))} °C`;
+  R.timNote.textContent = `Settled chip temperature at ${num(p)} W.`;
+  return die;
+}
+
+/* ---------- chart and the laptop's own screen ---------- */
+function plot(ctx, w, h, big) {
+  const s = state, rows = s.mode === "replay" ? null : s.hist, t = rows ? rows.map(r => r[0]) : s.run.t, sim = rows ? rows.map(r => r[1]) : s.run.sim[s.tim], meas = rows ? rows.map(r => r[2]) : s.run.die;
+  if (t.length < 2) return;
+  const all = [...sim, ...meas.filter(v => v != null)]; let lo = Infinity, hi = -Infinity; for (const v of all) { if (v < lo) lo = v; if (v > hi) hi = v; } lo = Math.floor(lo / 10) * 10; hi = Math.max(lo + 20, Math.ceil(hi / 10) * 10);
+  const f = big ? 26 : 12, L = big ? 62 : 32, B = big ? 40 : 20, t0 = t[0], t1 = t[t.length - 1], X = v => L + (v - t0) / (t1 - t0) * (w - L - 8), Y = v => 8 + (hi - v) / (hi - lo) * (h - B - 8);
+  ctx.font = `${f}px -apple-system, Helvetica, Arial, sans-serif`; ctx.lineWidth = 1; const stepY = hi - lo > 40 ? 20 : 10;
+  for (let v = lo; v <= hi; v += stepY) { ctx.strokeStyle = "#2b2d30"; ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(w - 8, Y(v)); ctx.stroke(); ctx.fillStyle = "#a8a9ab"; ctx.textAlign = "right"; ctx.fillText(v, L - 8, Y(v) + f / 3); }
+  ctx.textAlign = "left"; ctx.fillText(clock(t0), L, h - 3); ctx.textAlign = "right"; ctx.fillText(clock(t1), w - 8, h - 3);
+  const line = (v, c, o) => { ctx.strokeStyle = c; ctx.globalAlpha = o; ctx.lineWidth = big ? 5 : 2; ctx.lineJoin = "round"; ctx.beginPath(); let pen = false; const k = Math.max(1, Math.floor(t.length / 900)); for (let i = 0; i < t.length; i += k) { if (v[i] == null) { pen = false; continue; } pen ? ctx.lineTo(X(t[i]), Y(v[i])) : ctx.moveTo(X(t[i]), Y(v[i])); pen = true; } ctx.stroke(); ctx.globalAlpha = 1; };
+  line(meas, "#338ced", 1); line(sim, "#e76624", 1);
+  if (!rows) { ctx.strokeStyle = "#efefef"; ctx.lineWidth = big ? 3 : 1; ctx.beginPath(); ctx.moveTo(X(s.t), 8); ctx.lineTo(X(s.t), h - B); ctx.stroke(); }
+}
+function drawChart() { const c = $("chart"), q = Math.min(devicePixelRatio, 2), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * q) || c.height !== Math.round(h * q)) { c.width = Math.round(w * q); c.height = Math.round(h * q); } const x = c.getContext("2d"); x.setTransform(q, 0, 0, q, 0, 0); x.clearRect(0, 0, w, h); plot(x, w, h, false); }
+function drawScreen(die) { const x = screen.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 640); g.addColorStop(0, "#22252b"); g.addColorStop(1, "#15171a"); x.fillStyle = g; x.fillRect(0, 0, 1024, 640); x.fillStyle = "#efefef"; x.textAlign = "left"; x.font = "600 120px -apple-system, Helvetica, Arial, sans-serif"; x.fillText(`${num(die)} °C`, 56, 160); x.font = "34px -apple-system, Helvetica, Arial, sans-serif"; x.fillStyle = "#a8a9ab"; x.fillText(`Chip, ${num(state.watts)} W`, 60, 214); x.save(); x.translate(40, 260); plot(x, 944, 340, true); x.restore(); screenTex.needsUpdate = true; }
+
+/* ---------- main loop ---------- */
+const inset = { l: 0, r: 0, t: 0 };   // parts of the page that sit under glass
+function size() {
+  const w = holder.clientWidth, h = holder.clientHeight; if (!w || !h) return;
+  gl.setSize(w, h); cam.aspect = w / h; cam.setViewOffset(w, h, (inset.r - inset.l) / 2, -inset.t / 2, w, h); cam.updateProjectionMatrix();
+}
+let last = 0, slow = 0;
+function frame(ms) {
+  const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms;
+  if (state.model && state.a) {
+    advance(dt); field(state.model.tims[state.tim], state.a[state.tim], rise);
+    let top = state.top; if (state.mode === "sandbox") top = state.room + chipRise(state.model.tims.paste, settled(state.model.tims.paste, Math.max(4, state.power), state.other)); else if (state.mode === "replay") top = Math.max(...TIMS.map(k => state.run.peak?.[k + state.which] ?? 0)) || (top = Math.max(...state.run.sim.paste), (state.run.peak ??= {})["paste" + state.which] = top); else top = Math.max(state.room + 30, ...state.hist.slice(-1).map(r => r[1]), state.liveTop || 0), state.liveTop = top;
+    state.top = mix(state.top, top, calm ? 1 : .08);
+    pose(dt); paint(state.room, state.room, state.top); flow(dt);
+    if (ms - slow > 120) { slow = ms; const die = readouts(); drawChart(); if (now.solid > .1) drawScreen(die); $("lo").textContent = `${num(state.room, 0)} °C`; $("hi").textContent = `${num(state.top, 0)} °C`; probe(); if (BOOT.embedded) publish(die); }
+    placeTags(); gl.render(scene, cam);
+  }
+  requestAnimationFrame(frame);
+}
+(async () => {
+  if (BOOT.embedded) { await 0; tell({ ready: "twin" }); }
+  size(); new ResizeObserver(size).observe(holder);
+  try { const d = BOOT.token ? await (async () => { $("panel").replaceChildren(el("h1", {}, "3D thermal twin"), el("p", { className: "muted", style: "margin-top:12px" }, "Solving the heat equation for three materials. The first time takes a few seconds.")); return api("twin/0"); })() : BOOT.data; state.sets.assumed = d.assumed; state.sets.gap = d.gap; }
+  catch (e) { tell({ failed: e.message }); $("panel").replaceChildren(el("h1", {}, "The 3D view could not start"), el("p", { style: "margin-top:8px" }, e.message)); return; }
+  useSet("assumed"); setView(calm ? "exploded" : "whole", true); orbit.r *= Math.max(1, 1.25 / cam.aspect); drawPanel(); requestAnimationFrame(frame);
+  const want = new URLSearchParams(location.search).get("run"); if (BOOT.live) pick("live"); else if (want && state.runs.some(r => String(r.id) === want)) pick(want);
+  if (!calm) setTimeout(() => { if (!moved && view === VIEWS.whole) setView("exploded"); }, 1800);
+})();
+/* ---------- bridge to the Mac app's native controls ---------- */
+const tell = m => window.webkit?.messageHandlers?.app?.postMessage(m);
+function publish(die) {
+  const s = state, replay = s.mode === "replay", p = s.mode === "sandbox" ? s.power : s.watts, meas = replay ? s.run.die[s.idx] : s.mode === "live" && s.hist.length ? s.hist[s.hist.length - 1][2] : null;
+  let hot = -Infinity; for (let k = 0; k < geo.start[1]; k++) hot = Math.max(hot, rise[k]);
+  tell({ twin: { mode: s.mode, source: replay ? String(s.loaded.id) : s.mode, sources: [["sandbox", "Try It Yourself"], ...(BOOT.live ? [["live", "Live Test"]] : []), ...s.runs.map(r => [String(r.id), runTitle(r)])],
+    view: Object.keys(VIEWS).find(k => VIEWS[k] === view), die, measured: meas, caseMax: s.room + hot, watts: s.watts, t: s.t, end: replay ? s.run.t[s.run.t.length - 1] : 0, playing: s.playing, simulated: !!(replay && s.run.simulated),
+    power: s.power, load: s.load, speed: s.speed, which: s.which, fitted: !!s.sets.fitted, tim: s.tim, flow: s.flow, at: p,
+    tims: TIMS.map(k => ({ key: k, name: s.model.tims[k].name, settled: s.room + chipRise(s.model.tims[k], settled(s.model.tims[k], p, s.other)) })) } });
+}
+const ACTIONS = {
+  source: v => pick(v), view: v => setView(v), which: v => useSet(v), power: v => state.power = +v, load: v => state.load = !!v, restart: () => resetSandbox(), speed: v => state.speed = +v, flow: v => state.flow = !!v,
+  tim: v => { state.tim = v; if (state.mode === "sandbox") state.hist = []; }, seek: v => { state.t = +v; state.playing = false; },
+  play: v => { const end = state.run?.t[state.run.t.length - 1]; if (v && state.t >= end) state.t = 0; state.playing = !!v; },
+  insets: v => { Object.assign(inset, v); for (const k of ["l", "r", "t"]) document.documentElement.style.setProperty("--" + k, inset[k] + "px"); size(); },
+};
+if (BOOT.embedded) document.documentElement.classList.add("embedded");
+window.__twin = { act: (name, v) => { ACTIONS[name](v); if (name !== "insets" && name !== "power" && name !== "seek" && state.model) drawPanel(); }, state, setView, pick, VIEWS, chip: () => state.room + chipRise(state.model.tims[state.tim], state.a[state.tim]) };
+</script>
+</body>
+</html>

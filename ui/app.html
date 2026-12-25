@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermal Checkup</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f4f5f4; --surface: #ffffff; --ink: #191919; --ink2: #5e5e5e; --line: #dfe1df; --grid: #ececec;
+  --band: #f4f1ec; --action: #191919; --on-action: #ffffff;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #101110; --surface: #191919; --ink: #efefef; --ink2: #a3a3a3; --line: #323432; --grid: #282828;
+    --band: #23211e; --action: #efefef; --on-action: #191919;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 24px; }
+header .name { font-size: 17px; font-weight: 650; }
+.muted { color: var(--ink2); }
+.small { font-size: 13px; }
+h1 { font-size: 32px; line-height: 1.15; font-weight: 650; letter-spacing: -.015em; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; font-weight: 650; margin: 0 0 12px; }
+p { margin: 0 0 12px; max-width: 68ch; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 22px; margin-bottom: 16px; }
+button, select, input { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: var(--surface); border-radius: 7px; padding: 8px 15px; cursor: pointer; }
+button:hover { border-color: var(--ink2); }
+button.main { background: var(--action); color: var(--on-action); border-color: var(--action); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+select, input[type=text] { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 7px; padding: 8px 10px; }
+fieldset { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
+legend, .label { font-weight: 600; padding: 0; margin-bottom: 7px; display: block; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.choice { display: flex; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.choice input { margin: 4px 0 0; accent-color: var(--ink); }
+.choice b { display: block; font-weight: 600; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 18px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 24px; margin-top: 20px; }
+.stat b { display: block; font-size: 26px; line-height: 1.2; font-weight: 600; }
+.verdict { display: flex; gap: 14px; align-items: flex-start; }
+.verdict svg { flex: none; margin-top: 5px; }
+.tag { border: 1px solid var(--ink2); border-radius: 5px; padding: 1px 7px; font-size: 13px; font-weight: 600; }
+.error { border-left: 3px solid var(--serious); padding: 2px 0 2px 12px; margin: 12px 0 0; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; font-size: 13px; color: var(--ink2); }
+.num { text-align: right; white-space: nowrap; }
+td.num:last-child, th.num:last-child { padding-right: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink2); margin: -4px 0 6px; }
+.legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-size: 12px; fill: var(--ink2); font-variant-numeric: tabular-nums; }
+.tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 7px; padding: 7px 10px; font-size: 13px; white-space: nowrap; box-shadow: 0 3px 12px rgb(0 0 0 / .12); }
+.tip div { display: flex; justify-content: space-between; gap: 14px; }
+details { margin-top: 10px; } summary { cursor: pointer; font-size: 13px; color: var(--ink2); }
+.map { display: block; width: 100%; height: auto; border-radius: 8px; image-rendering: auto; }
+.ramp { height: 10px; border-radius: 5px; margin: 10px 0 4px; }
+.ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink2); }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px; }
+.bar { height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; margin: 14px 0 0; }
+.bar div { height: 100%; background: var(--ink); }
+/* Inside the Mac app the window supplies the title, navigation and commands. */
+.embedded { --page: #ffffff; } .embedded header, .embedded .web { display: none !important; }
+.embedded main { padding-top: 20px; } .embedded body { user-select: none; -webkit-user-select: none; cursor: default; }
+.embedded table, .embedded p { user-select: text; -webkit-user-select: text; }
+.embedded section { border: 0; border-radius: 18px; background: rgb(120 120 128 / .09); }
+.embedded button, .embedded select { border-radius: 999px; } .embedded .bar { background: rgb(120 120 128 / .2); } .embedded .bar div { background: AccentColor; }
+.embedded .tip { background: var(--page); border-radius: 12px; }
+@media (prefers-color-scheme: dark) { .embedded { --page: #1e1e1e; } }
+@supports (color: -apple-system-label) {
+  .embedded { --page: -apple-system-control-background; --ink: -apple-system-label; --ink2: -apple-system-secondary-label; --line: -apple-system-separator; --action: -apple-system-control-accent; --on-action: #fff; }
+}
+.now { font-size: 76px; line-height: 1; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin: 6px 0 14px; }
+@media (max-width: 560px) { main { padding: 18px 14px 48px; } section { padding: 16px; } h1 { font-size: 26px; } }
+@media print { body { background: #fff; } section { break-inside: avoid; } .noprint { display: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><span class="name">Thermal Checkup</span><span class="muted" id="machine"></span><span class="tag" id="demo" hidden>Demo: simulated data</span></header>
+  <div id="view"></div>
+</main>
+<script>
+"use strict";
+const BOOT = /*BOOT*/null;
+const view = document.getElementById("view");
+
+// Every value goes in as text, never as HTML, so labels cannot inject markup.
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "on") for (const [e, f] of Object.entries(v)) n.addEventListener(e, f);
+    else if (k === "style") n.style.cssText = v;
+    else if (k in n) n[k] = v; else n.setAttribute(k, v);
+  }
+  n.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+  return n;
+}
+function svg(tag, attrs = {}, ...kids) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  n.append(...kids);
+  return n;
+}
+const num = (v, p = 1) => v === null || v === undefined ? "–" : v.toFixed(p).replace("-", "−");
+const signed = (v, p) => (v > 0 && +v.toFixed(p) !== 0 ? "+" : "") + num(v, p);
+const clock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const length = s => s < 90 * 60 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".0", "")} h`;
+
+async function api(path, body) {
+  const r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Token": BOOT.token }, body: body && JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "request failed");
+  return j;
+}
+
+let timer;   // the one repeating update; each page clears it
+
+/* ---------- line chart ---------- */
+function niceTicks(lo, hi, n) {
+  const raw = (hi - lo) / n || 1, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].find(m => m * mag >= raw) * mag;
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; v < hi + step * 0.999; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+function chart(box, { t, lines, unit, places = 1, phases = [], zero = false, total = null }) {
+  box.replaceChildren();
+  const vals = lines.flatMap(l => l.y).filter(v => v !== null && v !== undefined);
+  if (!vals.length) { box.append(el("p", { className: "muted" }, "No data yet.")); return; }
+  const W = Math.max(300, box.clientWidth || 900), H = 250, m = { l: 48, r: 14, t: 22, b: 26 };
+  const ticks = niceTicks(zero ? 0 : Math.min(...vals), Math.max(...vals), 4);
+  const y0 = ticks[0], y1 = ticks[ticks.length - 1], tMax = Math.max(total || 0, t[t.length - 1], 1);
+  const X = v => m.l + v / tMax * (W - m.l - m.r), Y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${lines.map(l => l.name).join(", ")} in ${unit} over time` });
+  for (const p of phases) {
+    if (p.phase === "heat") s.append(svg("rect", { x: X(p.from), y: m.t, width: Math.max(0, X(p.to) - X(p.from)), height: H - m.t - m.b, fill: "var(--band)" }));
+    if (X(p.to) - X(p.from) > 44) s.append(svg("text", { x: X(p.from) + 5, y: m.t - 7 }, { idle: "Idle", heat: "Load on", cool: "Cooling" }[p.phase]));
+  }
+  for (const v of ticks) {
+    s.append(svg("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: "var(--grid)" }));
+    s.append(svg("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end" }, v.toLocaleString("en")));
+  }
+  const mins = tMax / 60, step = [0.5, 1, 2, 5, 10, 15, 20, 30, 60].find(k => mins / k <= Math.max(4, W / 110)) || 60;
+  for (let k = 0; k <= mins + 1e-6; k += step)
+    s.append(svg("text", { x: X(k * 60), y: H - 7, "text-anchor": k ? "middle" : "start" }, k ? String(k) : "0 min"));
+  for (const l of lines) {
+    let d = "", pen = false;
+    l.y.forEach((v, i) => { if (v === null || v === undefined) { pen = false; return; } d += `${pen ? "L" : "M"}${X(t[i]).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; });
+    s.append(svg("path", { d, fill: "none", stroke: l.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  }
+  const cross = svg("line", { y1: m.t, y2: H - m.b, stroke: "var(--ink2)", visibility: "hidden" });
+  const dots = lines.map(l => svg("circle", { r: 4, fill: l.color, stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }));
+  s.append(cross, ...dots);
+  const tip = el("div", { className: "tip", hidden: true });
+  const hide = () => { tip.hidden = true; [cross, ...dots].forEach(n => n.setAttribute("visibility", "hidden")); };
+  s.addEventListener("pointermove", e => {
+    const b = s.getBoundingClientRect(), at = ((e.clientX - b.left) / b.width * W - m.l) / (W - m.l - m.r) * tMax;
+    let i = 0; while (i < t.length - 1 && t[i + 1] <= at) i++;
+    if (i < t.length - 1 && at - t[i] > t[i + 1] - at) i++;
+    cross.setAttribute("x1", X(t[i])); cross.setAttribute("x2", X(t[i])); cross.setAttribute("visibility", "visible");
+    lines.forEach((l, k) => { const v = l.y[i], ok = v !== null && v !== undefined;
+      dots[k].setAttribute("visibility", ok ? "visible" : "hidden"); if (ok) { dots[k].setAttribute("cx", X(t[i])); dots[k].setAttribute("cy", Y(v)); } });
+    tip.replaceChildren(el("div", { className: "muted" }, clock(t[i])), ...lines.map(l => el("div", {}, el("span", {}, l.name), el("b", {}, `${num(l.y[i], places)} ${unit}`))));
+    tip.hidden = false;
+    const x = X(t[i]) / W * b.width;
+    tip.style.left = (x + 14 + tip.offsetWidth > b.width ? Math.max(0, x - 14 - tip.offsetWidth) : x + 14) + "px";
+  });
+  s.addEventListener("pointerleave", hide);
+  box.append(s, tip);
+}
+const redraw = new Set();
+let resizeTimer; addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => redraw.forEach(f => f()), 120); });
+
+function chartSection(title, opts, table = true) {
+  const box = el("div", { className: "chart" });
+  const draw = () => box.isConnected && chart(box, opts);
+  redraw.add(draw); requestAnimationFrame(draw);
+  const out = el("section", {}, el("h2", {}, title));
+  if (opts.lines.length > 1) out.append(legend(opts.lines));
+  out.append(box);
+  if (table) {
+    const n = opts.t.length, pick = [...new Set(Array.from({ length: Math.min(16, n) }, (_, i) => Math.round(i * (n - 1) / Math.max(1, Math.min(16, n) - 1))))];
+    out.append(el("details", {}, el("summary", {}, "Show as a table"), el("div", { className: "scroll" }, el("table", {},
+      el("tr", {}, el("th", {}, "Time"), opts.lines.map(l => el("th", { className: "num" }, `${l.name}, ${opts.unit}`))),
+      pick.map(i => el("tr", {}, el("td", {}, clock(opts.t[i])), opts.lines.map(l => el("td", { className: "num" }, num(l.y[i], opts.places ?? 1)))))))));
+  }
+  return out;
+}
+const legend = lines => el("div", { className: "legend" }, lines.map(l => el("span", {}, el("i", { style: `background:${l.color}` }), l.name)));
+
+/* ---------- shared bits ---------- */
+function icon(level) {
+  const color = { good: "var(--good)", warning: "var(--warning)", serious: "var(--serious)" }[level] || "var(--ink2)";
+  const s = svg("svg", { width: 26, height: 26, viewBox: "0 0 26 26", "aria-hidden": "true" }, svg("circle", { cx: 13, cy: 13, r: 12, fill: color }));
+  s.append(svg("path", { d: level === "good" ? "M7.5 13.5l4 4 7-8" : level === "neutral" ? "M8 13h10" : "M13 7v7.5M13 18.4v.1", stroke: "#191919", "stroke-width": 2.4, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  return s;
+}
+const stat = (label, value, note) => el("div", { className: "stat" }, el("span", { className: "muted small" }, label), el("b", {}, value), note && el("span", { className: "muted small" }, note));
+function show(...nodes) { redraw.clear(); view.replaceChildren(...nodes); scrollTo(0, 0); }
+
+/* ---------- report ---------- */
+const RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+function rampColor(f) {
+  const x = Math.min(0.9999, Math.max(0, f)) * (RAMP.length - 1), i = Math.floor(x), k = x - i;
+  const c = h => [1, 3, 5].map(j => parseInt(h.slice(j, j + 2), 16)), a = c(RAMP[i]), b = c(RAMP[i + 1]);
+  return a.map((v, j) => Math.round(v + (b[j] - v) * k));
+}
+function heatmap(t) {
+  const rows = [...t.map].reverse(), h = rows.length, w = rows[0].length, all = rows.flat(), lo = Math.min(...all), hi = Math.max(...all);
+  const c = el("canvas", { className: "map", width: w, height: h });
+  c.setAttribute("role", "img"); c.setAttribute("aria-label", `Predicted case temperature, ${num(lo)} to ${num(hi)} °C, hottest near the hinge`);
+  const g = c.getContext("2d"), img = g.createImageData(w, h);
+  all.forEach((v, i) => { const [r, gg, b] = rampColor((v - lo) / (hi - lo || 1)); img.data.set([r, gg, b, 255], i * 4); });
+  g.putImageData(img, 0, 0);
+  const read = el("div", { className: "small muted" }, "Hinge side is at the top. Move over the map to read it.");
+  c.addEventListener("pointermove", e => { const b = c.getBoundingClientRect();
+    const i = Math.min(w - 1, Math.max(0, Math.floor((e.clientX - b.left) / b.width * w))), j = Math.min(h - 1, Math.max(0, Math.floor((e.clientY - b.top) / b.height * h)));
+    read.textContent = `${num(rows[j][i])} °C`; });
+  return el("div", {}, c, el("div", { className: "ramp", style: `background:linear-gradient(90deg,${RAMP.join(",")})` }),
+    el("div", { className: "ends" }, el("span", {}, `${num(lo)} °C`), el("span", {}, `${num(hi)} °C`)), read);
+}
+function report(r, saved) {
+  const heat = r.summary.heat || {}, th = r.throttling, f = r.fit, s = r.series, C = ["var(--s1)", "var(--s2)", "var(--s3)"];
+  const out = [];
+  out.push(el("section", {},
+    el("div", { className: "verdict" }, icon(r.verdict.level), el("div", {}, el("h1", {}, r.verdict.title), el("p", {}, r.verdict.text),
+      el("div", { className: "muted small" }, `${r.label}, ${new Date(r.started_utc).toLocaleString()}`, r.simulated && " ", r.simulated && el("span", { className: "tag" }, "Simulated data")))),
+    el("div", { className: "stats" },
+      stat("Chip at the end", `${num(heat.die_c)} °C`, `hottest sensor ${num(heat.hotspot_c)} °C`),
+      stat("Chip power at the end", `${num(heat.soc_w)} W`, heat.system_w != null && r.system_power_used && `whole Mac ${num(heat.system_w)} W`),
+      stat("Speed held", th ? `${Math.round(100 * Math.min(1, th.held))}%` : "–", th && `${Math.round(th.peak)} to ${Math.round(th.end)} MHz`),
+      f && (f.case_resolved ? stat("Thermal resistance", `${num(f.r_total, 2)} °C/W`, "chip to room, lower is better") : stat("Chip to case", `${num(f.r_chip, 2)} °C/W`, "lower is better"))),
+    !saved && el("div", { className: "actions noprint", style: "margin-top:22px" },
+      el("button", { className: "web", on: { click: home } }, "Back to tests"),
+      el("button", { on: { click: () => twinView(r.id) } }, "See it in 3D"),
+      el("button", { className: "web", on: { click: () => save(r.id) } }, "Save report"))));
+
+  const line = (name, key, i) => s[key].some(v => v !== null) ? { name, y: s[key], color: C[i] } : null;
+  const common = { t: s.t_s, phases: r.phases };
+  out.push(chartSection("Temperature", { ...common, unit: "°C", lines: [line("Chip average", "die_c", 0), line("Hottest sensor", "hotspot_c", 1), line("Thermal model", "model_c", 2)].filter(Boolean) }));
+  out.push(chartSection("Power", { ...common, unit: "W", zero: true, lines: [line("Chip", "soc_w", 0), r.system_power_used && line("Whole Mac", "system_w", 1)].filter(Boolean) }));
+  const speeds = r.speed_key === "gpu_mhz" ? [line("GPU", "gpu_mhz", 0)] : [line("Performance cores", "p_mhz", 0), line("Efficiency cores", "e_mhz", 1)];
+  if (speeds.some(Boolean)) out.push(chartSection("Clock speed", { ...common, unit: "MHz", places: 0, zero: true, lines: speeds.filter(Boolean) }));
+
+  if (f) {
+    const row = (a, v, se, u, p) => el("tr", {}, el("td", {}, a), el("td", { className: "num" }, `${num(v, p)} ${u}`), el("td", { className: "num" }, se == null ? "" : `± ${num(se, p)}`));
+    const L = f.ladder, ok = f.case_resolved;
+    out.push(el("section", {}, el("h2", {}, "Thermal model"),
+      el("p", {}, `The model follows the measured chip temperature to within ${num(f.rmse)} °C.`, f.cooling_rmse != null && ` Built from the idle and heating data alone, it predicts the cooling to within ${num(f.cooling_rmse)} °C.`),
+      !ok && el("p", { className: "error" }, "The heating phase was too short to measure the case. Run the baseline or steady test for those values."),
+      el("div", { className: "scroll" }, el("table", {},
+        el("tr", {}, el("th", {}, "Quantity"), el("th", { className: "num" }, "Value"), el("th", { className: "num" }, "Standard error")),
+        ok && row("Resistance, chip to room", f.r_total, f.se.r_total, "°C/W", 2),
+        row("Fast part: chip and spreader", f.r_chip, f.se.r_chip, "°C/W", 2),
+        ok && row("Slow part: case to room", f.r_case, f.se.r_case, "°C/W", 2),
+        row("Time constant, chip", f.tau_chip, f.se.tau_chip, "s", 1),
+        ok && row("Time constant, case", f.tau_case / 60, f.se.tau_case == null ? null : f.se.tau_case / 60, "min", 1),
+        ok && row("Heat capacity, chip and spreader", L.c_chip, null, "J/°C", 0),
+        ok && row("Heat capacity, case", L.c_case, null, "J/°C", 0),
+        ok && row(f.ambient_known ? "Room temperature, given" : "Room temperature, estimated", f.ambient, f.ambient_known ? null : f.se.ambient, "°C", 1))),
+      el("p", { className: "small muted", style: "margin-top:12px" }, "Standard errors cover noise in this one test. Two tests can differ by more.")));
+  } else out.push(el("section", {}, el("h2", {}, "Thermal model"), el("p", {}, `No model for this run: ${r.fit_error}.`)));
+
+  if (r.twin) {
+    const t = r.twin;
+    out.push(el("section", {}, el("h2", {}, "Case heat map, predicted"),
+      el("p", {}, `This is a calculation, not a photo. It uses a simplified case with ${num(t.power_w)} W in the chip, once everything has settled.`,
+        !t.h_from_fit && " This run was too short to measure airflow or room temperature well, so treat the map as a rough guide."),
+      el("div", { className: "split" }, heatmap(t),
+        el("div", {}, el("div", { className: "label" }, "Same power, different materials"), el("div", { className: "scroll" }, el("table", {},
+          el("tr", {}, el("th", {}, "Material"), el("th", { className: "num" }, "Chip, °C"), el("th", { className: "num" }, "Change")),
+          t.materials.map((m, i) => el("tr", {}, el("td", {}, m.name), el("td", { className: "num" }, num(m.die_c)), el("td", { className: "num" }, i ? signed(m.die_change_c, 1) : ""))))))),
+      el("p", { className: "small muted", style: "margin-top:16px" }, `The layer model puts the chip at ${num(t.die_c)} °C. The fit to the sensors gives ${num(t.fit_die_c)} °C. A gap is expected, because the simple layers leave out resistance inside the real chip package.`)));
+  }
+  return out;
+}
+async function save(id) {
+  const r = await fetch("/api/file/" + id, { headers: { "X-Token": BOOT.token } });
+  const a = el("a", { href: URL.createObjectURL(await r.blob()), download: `thermal-report-${id}.html` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function open(id) {
+  show(el("section", {}, el("p", {}, "Working out the thermal model. This takes a few seconds.")));
+  try { show(...report(await api("run/" + id))); }
+  catch (e) { show(el("section", {}, el("h1", {}, "That report could not be made"), el("p", {}, e.message), el("button", { className: "web", on: { click: home } }, "Back to tests"))); }
+}
+
+/* ---------- home ---------- */
+const TESTS = { quick: ["Quick", "Checks the chip and heat spreader"], baseline: ["Baseline", "Also measures the case"], steady: ["Steady", "Best data for the 3D model"] };
+const LOADS = { cpu: ["CPU", "4 threads"], gpu: ["GPU", "Metal compute"], both: ["CPU and GPU", "Hottest"] };
+function radios(name, options, chosen) {
+  return el("div", { className: "choices" }, options.map(([v, title, note]) => el("label", { className: "choice" },
+    el("input", { type: "radio", name, value: v, checked: v === chosen }), el("span", {}, el("b", {}, title), el("span", { className: "muted small" }, note)))));
+}
+async function home() {
+  const runs = await api("runs"), form = el("form"), err = el("p", { className: "error", hidden: true });
+  form.append(
+    el("h1", {}, "How well does this Mac cool itself?"),
+    el("p", {}, "The test warms the chip, then lets it cool, and works out where the heat gets stuck."),
+    el("fieldset", { style: "margin-top:20px" }, el("legend", {}, "Test"), radios("profile", Object.entries(TESTS).map(([k, [a, b]]) => { const p = BOOT.profiles[k]; return [k, `${a}, ${length(p.idle_s + p.heat_s + p.cool_s)}`, b]; }), "quick")),
+    el("fieldset", {}, el("legend", {}, "Load"), radios("load", Object.entries(LOADS).map(([k, v]) => [k, ...v]), "cpu")),
+    el("label", {}, el("span", { className: "label" }, "Name (optional)"), el("input", { type: "text", name: "label", maxLength: 80, placeholder: "Before new thermal pads" })),
+    el("p", { className: "muted", style: "margin-top:18px" }, "Put the Mac on a hard table, plugged in with a full battery, and close other apps. Let it rest for 30 minutes first. The case can get uncomfortably hot, so keep your hands off it."),
+    el("div", { className: "actions" }, el("button", { className: "main", type: "submit", disabled: BOOT.demo }, "Start test"), el("button", { type: "button", on: { click: () => location.href = "/twin" } }, "Open the 3D view"), BOOT.demo && el("span", { className: "muted" }, "Testing is off in the demo.")), err);
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    try { await api("start", Object.fromEntries(new FormData(form))); live(); }
+    catch (x) { err.textContent = x.message; err.hidden = false; }
+  });
+  const nodes = [el("section", {}, form)];
+  if (runs.length) nodes.push(el("section", {}, el("h2", {}, "Past tests"), el("div", { className: "scroll" }, el("table", {},
+    el("tr", {}, el("th", {}, "Name"), el("th", {}, "Date"), el("th", {}, "Status"), el("th", {}, "")),
+    runs.map(r => el("tr", {}, el("td", {}, r.label), el("td", {}, new Date(r.started_utc).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })),
+      el("td", {}, { complete: "Complete", aborted: "Stopped early", failed: "Did not finish", running: "Not finished" }[r.status] || r.status),
+      el("td", { className: "num" }, el("button", { on: { click: () => open(r.id) }, "aria-label": `Open ${r.label}` }, "Open"))))))));
+  if (runs.length > 1) nodes.push(compareSection(runs));
+  show(...nodes);
+}
+function compareSection(runs) {
+  const opts = () => runs.map(r => el("option", { value: r.id }, `${r.label} (test ${r.id})`));
+  const a = el("select", {}, opts()), b = el("select", {}, opts()), out = el("div");
+  a.value = runs[1].id; b.value = runs[0].id;
+  const go = el("button", { on: { click: async () => {
+    if (a.value === b.value) { out.replaceChildren(el("p", { className: "error" }, "Pick two different tests.")); return; }
+    go.disabled = true; out.replaceChildren(el("p", { className: "muted", style: "margin-top:16px" }, "Comparing. This takes a few seconds."));
+    try { out.replaceChildren(...comparison(await api(`compare/${a.value}/${b.value}`))); }
+    catch (e) { out.replaceChildren(el("p", { className: "error" }, e.message)); }
+    go.disabled = false;
+  } } }, "Compare");
+  return el("section", {}, el("h2", {}, "Before and after"), el("div", { className: "two" },
+    el("label", {}, el("span", { className: "label" }, "Before"), a), el("label", {}, el("span", { className: "label" }, "After"), b)), go, out);
+}
+function comparison(c) {
+  return [el("div", { className: "verdict", style: "margin:22px 0 12px" }, icon(c.level), el("div", {}, el("h1", {}, c.verdict),
+      c.change !== undefined && el("p", {}, `Thermal resistance from ${c.metric} changed by ${signed(c.percent, 0)}%. A change under ${num(c.margin, 2)} °C/W would not count.`))),
+    c.rows.length && el("div", { className: "scroll" }, el("table", {},
+      el("tr", {}, el("th", {}, ""), el("th", { className: "num" }, "Before"), el("th", { className: "num" }, "After"), el("th", { className: "num" }, "Change")),
+      c.rows.map(r => el("tr", {}, el("td", {}, `${r.label}, ${r.unit}`), el("td", { className: "num" }, num(r.before, r.places)), el("td", { className: "num" }, num(r.after, r.places)), el("td", { className: "num" }, signed(r.change, r.places)))))),
+    ...c.notes.map(n => el("p", { className: "muted small", style: "margin:12px 0 0" }, n))].filter(Boolean);
+}
+
+const tell = m => window.webkit?.messageHandlers?.app?.postMessage(m);
+function twinView(id) { if (BOOT.embedded) tell({ open: "twin", run: id || 0 }); else location.href = "/twin" + (id ? "?run=" + id : ""); }
+
+/* ---------- now: live sensors without a test ---------- */
+function nowPage() {
+  clearTimeout(timer);
+  const rows = [], big = el("div", { className: "now" }, "–"), note = el("p", { className: "muted" }, "Reading the sensors."), stats = el("div", { className: "stats" }), box = el("div", { className: "chart" }), t0 = Date.now();
+  show(el("section", {}, el("h2", {}, "Chip temperature now"), big, note, stats), el("section", {}, el("h2", {}, "Last 10 minutes"), box));
+  const tick = async () => {
+    try {
+      const n = await api("now"); rows.push({ t: (Date.now() - t0) / 1000, v: n.die_c }); while (rows.length > 600) rows.shift();
+      big.textContent = `${num(n.die_c)} °C`; note.textContent = "Average of the sensors inside the chip, updated every second.";
+      stats.replaceChildren(stat("Hottest sensor", `${num(n.hotspot_c)} °C`), stat("Battery", `${num(n.battery_c)} °C`), stat("Power in, with any charging", `${num(n.system_w)} W`));
+      if (rows.length > 1) { const s = rows[0].t; chart(box, { t: rows.map(q => q.t - s), unit: "°C", lines: [{ name: "Chip average", y: rows.map(q => q.v), color: "var(--s1)" }] }); }
+    } catch (e) { note.textContent = `The sensors could not be read: ${e.message}.`; }
+    if (box.isConnected) timer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+async function comparePage() {
+  clearTimeout(timer);
+  const runs = await api("runs");
+  show(runs.length > 1 ? compareSection(runs) : el("section", {}, el("h2", {}, "Compare two tests"), el("p", {}, "Run a test, change something, then run the same test again. You need two tests to compare.")));
+}
+function route() {
+  const [page, id] = location.hash.slice(1).split("/");
+  clearTimeout(timer);
+  if (page === "run") open(+id); else if (page === "compare") comparePage(); else if (page === "live") live(); else nowPage();
+}
+
+/* ---------- live ---------- */
+function live() {
+  clearTimeout(timer);
+  const rows = [], head = el("h1", {}, BOOT.embedded ? "Waiting for your password" : "Starting the sensors"), left = el("p", { className: "muted" }), stats = el("div", { className: "stats" }), fill = el("div", { style: "width:0" });
+  const box = el("div", { className: "chart" }), stop = el("button", { className: "main", on: { click: () => { stop.disabled = true; stop.textContent = "Stopping"; api("stop", {}); } } }, "Stop test");
+  const lines = () => [{ name: "Chip average", y: rows.map(r => r.die_c), color: "var(--s1)" }, { name: "Hottest sensor", y: rows.map(r => r.hotspot_c), color: "var(--s2)" }];
+  show(el("section", {}, head, left, el("div", { className: "bar" }, fill), stats, el("div", { className: "actions", style: "margin-top:22px" }, !BOOT.embedded && stop, el("button", { on: { click: () => twinView() } }, "Watch in 3D"))),
+    el("section", {}, el("h2", {}, "Chip temperature"), legend(lines()), box));
+  const tick = async () => {
+    let st;
+    try { st = await api("status/" + rows.length); }
+    catch { head.textContent = "Lost contact with the app"; left.textContent = "The load stops by itself if the app closed."; return; }
+    rows.push(...st.samples);
+    if (BOOT.embedded && !box.isConnected) return;
+    if (BOOT.embedded && (st.state === "done" || st.state === "error")) return;   // the app moves on
+    if (st.state === "done") return open(st.run_id);
+    if (st.state === "error") { show(el("section", {}, el("h1", {}, "The test stopped"), el("p", {}, st.error), el("p", {}, "The load is off."), el("button", { on: { click: home } }, "Back to tests"))); return; }
+    const r = rows[rows.length - 1];
+    if (r) {
+      const p = st.profile;
+      head.textContent = { idle: "Measuring at rest", heat: "Load is on", cool: "Cooling down" }[r.phase];
+      left.textContent = `About ${length(Math.max(60, st.total_s - r.t_s))} left`;
+      fill.style.width = Math.min(100, r.t_s / st.total_s * 100) + "%";
+      stats.replaceChildren(stat("Chip average", `${num(r.die_c)} °C`), stat("Hottest sensor", `${num(r.hotspot_c)} °C`), stat("Chip power", `${num(r.soc_w)} W`), stat("Clock", `${num(r.p_mhz, 0)} MHz`), stat("Thermal pressure", r.thermal_pressure || "–"));
+      const k = Math.max(1, Math.floor(rows.length / 600)), pts = rows.filter((_, i) => i % k === 0 || i === rows.length - 1);
+      chart(box, { t: pts.map(q => q.t_s), total: st.total_s, unit: "°C", lines: [{ name: "Chip average", y: pts.map(q => q.die_c), color: "var(--s1)" }, { name: "Hottest sensor", y: pts.map(q => q.hotspot_c), color: "var(--s2)" }],
+        phases: [{ phase: "idle", from: 0, to: p.idle_s }, { phase: "heat", from: p.idle_s, to: p.idle_s + p.heat_s }, { phase: "cool", from: p.idle_s + p.heat_s, to: st.total_s }] });
+    }
+    timer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+
+(async () => {
+  if (BOOT.report) {
+    document.getElementById("machine").textContent = [BOOT.report.machine.model, BOOT.report.machine.chip].filter(Boolean).join(", ");
+    document.title = `Thermal report: ${BOOT.report.label}`;
+    return show(...report(BOOT.report, true));
+  }
+  document.getElementById("machine").textContent = [BOOT.machine.model, BOOT.machine.chip].filter(Boolean).join(", ");
+  document.getElementById("demo").hidden = !BOOT.demo;
+  if (BOOT.embedded) { document.documentElement.classList.add("embedded"); addEventListener("hashchange", route); return route(); }
+  const st = await api("status/0");
+  st.state === "starting" || st.state === "running" ? live() : home();
+})();
+</script>
+</body>
+</html>
