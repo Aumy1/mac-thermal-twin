@@ -66,7 +66,7 @@ class Pipeline(unittest.TestCase):
     def test_req09_safety_trip_turns_load_off(self):
         rid, rows, ev = self.run_fake(hotspot_c=50, hotspot_hold_s=0.2)
         self.assertIn("hotspot", ev["safety_trip"])
-        self.assertLess(max(r["die_c"] for r in rows), 65)
+        self.assertLess(max(r["die_c"] for r in rows if r["die_c"] is not None), 65)
         self.assertEqual(rows[-1]["phase"], "cool")
         self.assertFalse(self.flag.exists())
 

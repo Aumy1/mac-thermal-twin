@@ -35,13 +35,15 @@ def main():
         return
     temp = AMBIENT + R * IDLE_W
     limit = float(sys.argv[4]) if len(sys.argv) > 4 else math.inf  # stop after this long
-    start = time.monotonic()
+    start = last = time.monotonic()
     while time.monotonic() - start < limit:
         watts = LOAD_W if flag.exists() else IDLE_W
         if role == "power":
             sys.stdout.buffer.write(plist(watts, window_s=dt) + b"\0")
         else:
-            temp += (AMBIENT + R * watts - temp) * (1 - math.exp(-dt / TAU))
+            now = time.monotonic()  # real elapsed time: a busy computer sleeps longer than asked
+            temp += (AMBIENT + R * watts - temp) * (1 - math.exp(-(now - last) / TAU))
+            last = now
             print(json.dumps({"hid": {"gas gauge battery": 25.0},
                               "smc": {"Tp01": temp, "Tp02": temp + 2, "Tg01": temp - 2},
                               "system_w": watts + 3}))
