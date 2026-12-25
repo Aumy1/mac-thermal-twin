@@ -131,6 +131,13 @@ class Server(Shared):
         self.assertEqual(self.api("GET", "run/abc")[0], 400)
         self.assertEqual(self.api("GET", "nothing")[0], 404)
 
+    def test_req26_solved_models_are_kept(self):
+        first = self.session.twin(0)
+        t = time.monotonic()
+        again = Session(self.db, {}).twin(0)
+        self.assertLess(time.monotonic() - t, 1.0)
+        self.assertEqual(json.dumps(first), json.dumps(again))
+
     def test_req26_3d_view_is_served_and_exported(self):
         from telemetry.app import twin_html
         self.assertEqual(self.req("GET", "/api/twin/0")[0], 403)
@@ -146,6 +153,12 @@ class Server(Shared):
         html = twin_html(self.session, 1)
         self.assertIsNone(re.search(r"<(script|link|img)[^>]+(src|href)=", html))  # nothing loaded from outside
         self.assertEqual(html.count("</script>"), 2)
+
+    def test_req19_layout_notes_reach_the_log(self):
+        with self.assertLogs("thermal", "INFO") as seen:
+            self.assertEqual(self.api("POST", "note", {"text": "layout: ok"})[0], 200)
+        self.assertIn("layout: ok", seen.output[0])
+        self.assertEqual(self.api("POST", "note", [1])[0], 400)
 
     def test_req19_runs_and_compare(self):
         self.assertEqual(len(self.api("GET", "runs")[1]), 2)

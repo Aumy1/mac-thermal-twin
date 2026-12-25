@@ -1,4 +1,4 @@
-"""Quick check of a finished run. The real model fit is Phase 2."""
+"""Quick check of a finished run. The model fit is in thermal/fit.py."""
 from __future__ import annotations
 
 from typing import Optional, Sequence

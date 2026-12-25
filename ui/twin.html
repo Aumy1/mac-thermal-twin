@@ -54,11 +54,21 @@ a { color: var(--meas); }
 @media (max-width: 820px) { #app { display: block; height: auto; } #stage { height: 86vh; } #panel { border-left: 0; border-top: 1px solid var(--line); } #views { top: 12px; } #views button { padding: 6px 9px; } #scale { left: 14px; width: 160px; } #plot { padding: 10px 14px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Inside the Mac app the controls are native: toolbar, inspector and a glass bar. */
-.embedded { --l: 0px; --r: 0px; --t: 0px; }
+.embedded { color-scheme: dark; --bg: #161617; --panel: #1c1c1e; --card: #2c2c2e; --ink: #f5f5f7; --ink2: #a1a1a6; --line: rgba(235, 235, 245, .14); --grid: #2f2f32; --fillc: rgba(120, 120, 128, .28); --thumb: #636366; --glass: rgba(44, 44, 46, .72); --stage: radial-gradient(120% 95% at 50% 38%, #3a3a3e 0%, #1f1f22 55%, #0c0c0d 100%); --sim: #ff7a33; --meas: #409cff; --l: 0px; --r: 0px; --t: 0px; }
 .embedded #panel, .embedded #views { display: none; }
-.embedded #app { display: block; } .embedded #stage { height: 100vh; }
-.embedded #scale { left: calc(20px + var(--l)); bottom: 18px; }
-.embedded #plot { padding-left: calc(20px + var(--l)); padding-right: calc(20px + var(--r)); }
+.embedded #app { display: block; } .embedded #stage { display: block; height: 100vh; }
+.embedded body { background: #101114; }
+.embedded #scene { position: absolute; inset: 0; background:
+  radial-gradient(60% 55% at calc(50% + (var(--l) - var(--r)) / 2) 58%, color-mix(in srgb, var(--heat, #581568) 46%, transparent), transparent 72%),
+  radial-gradient(90% 80% at 50% 0%, #3a4150, transparent 75%), linear-gradient(#24272e, #101114); }
+.embedded #scale { left: auto; right: calc(34px + var(--r)); bottom: 131px; width: 250px; display: flex; align-items: center; gap: 9px; z-index: 5; }
+.embedded #scale > div:last-child { display: contents; } .embedded #lo { order: 0; } .embedded #ramp { order: 1; flex: 1; margin: 0; height: 7px; } .embedded #hi { order: 2; }
+.embedded .tag3 span { color: #dcdde0; }
+.embedded #plot { position: absolute; left: calc(16px + var(--l)); right: calc(16px + var(--r)); bottom: 12px; height: 150px; border: 0; border-radius: 20px;
+  padding: 12px 18px 10px; background: rgb(28 29 33 / .55); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .14); }
+.embedded #plot canvas { height: 104px; } .embedded .legend { color: #c6c7ca; }
+.embedded #probe { border-radius: 10px; background: rgb(28 29 33 / .85); }
+@media (prefers-reduced-transparency: reduce) { .embedded #plot { background: #1c1d21; } }
 .embedded body { user-select: none; -webkit-user-select: none; cursor: default; }
 </style>
 </head>
@@ -116,14 +126,17 @@ const STOPS = [[0, 34, 22, 62], [.18, 88, 21, 108], [.38, 156, 42, 98], [.58, 21
 const LUT = new Float32Array(256 * 3);
 for (let i = 0; i < 256; i++) { const f = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= f)), a = STOPS[k - 1], b = STOPS[k], g = (f - a[0]) / (b[0] - a[0]);
   for (let c = 0; c < 3; c++) LUT[i * 3 + c] = mix(a[c + 1], b[c + 1], g) / 255; }
+const exact = m => { m.toneMapped = false; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace("#include <colorspace_fragment>", ""); }; return m; };   // show a texture's colours untouched
+const LIN = LUT.map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);   // the renderer converts back, so the screen shows LUT exactly
 $("ramp").style.background = `linear-gradient(90deg,${STOPS.map(s => `rgb(${s.slice(1)}) ${s[0] * 100}%`)})`;
 
 /* ---------- scene ---------- */
-const scene = new THREE.Scene(), holder = $("scene"), night = matchMedia("(prefers-color-scheme: dark)");
+const scene = new THREE.Scene(), holder = $("scene"), night = matchMedia("(prefers-color-scheme: dark)"), isDark = () => !!BOOT.embedded || night.matches;
 let gl;
 try { gl = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
 catch (e) { holder.append(el("p", { style: "padding:80px 20px" }, "This browser cannot show 3D graphics. The numbers on this page still work.")); throw e; }
 gl.toneMapping = THREE.ACESFilmicToneMapping;
+gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false;
 gl.setPixelRatio(clamp(devicePixelRatio, 1.5, 2)); gl.setClearColor(0, 0);
 holder.prepend(gl.domElement);
 const cam = new THREE.PerspectiveCamera(32, 1, 1, 400), sharp = gl.capabilities.getMaxAnisotropy();
@@ -133,10 +146,19 @@ const cam = new THREE.PerspectiveCamera(32, 1, 1, 400), sharp = gl.capabilities.
   card(0, 10, -3, 16, 10, 2.6); card(-12, 3, 5, 3, 12, 4); card(12, 4, -3, 3, 12, 3); card(0, 3, 13, 14, 2, 2.4); card(0, -10, 0, 14, 14, .5);
   const p = new THREE.PMREMGenerator(gl); scene.environment = p.fromScene(s, .035).texture; p.dispose();
 }
-const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(-10, 26, 16); scene.add(sun);
+const sun = new THREE.DirectionalLight(0xfffaf2, 1.6); sun.position.set(-13, 44, 17); scene.add(sun);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -.0006; sun.shadow.normalBias = .09;
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 5, far: 90 });
+const fill = new THREE.DirectionalLight(0xcfe0ff, .7); fill.position.set(10, -22, 10); scene.add(fill);
+// Canvas textures. Everything drawn here is generic: no logos, no real part numbers.
+const rand = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(11);
+function tex(w, h, draw, color = true) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const grain = (base, spread, rx, ry) => { const t = tex(256, 256, (x, w, h) => { const d = x.createImageData(w, h); for (let i = 0; i < d.data.length; i += 4) { const v = base + (rand() - .5) * spread; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); }, false); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t; };
+const rough = grain(190, 120, .8, .8);
 const std = (color, rough = .5, metal = .55, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, transparent: true, ...extra });
-// Heat colours must match the scale on the page, so they skip lighting, tone mapping and colour conversion.
-const exact = m => { m.toneMapped = false; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace("#include <colorspace_fragment>", ""); }; return m; };
 const MAC = BOOT.mac, W = MAC.w / 10, D = MAC.d / 10, KX = W / 30.4, KZ = D / 21.6, wx = x => x / 10 - W / 2, wz = y => D / 2 - y / 10;   // mm to scene
 function slabGeo(w, d, h, r, { hole, bev = Math.min(.05, h / 3), low = bev, n = 16, seg = 5 } = {}) {   // rounded slab with smooth edges, bottom at y = 0
   const pos = [], nor = [], idx = [], m = 4 * (n + 1), put = (x, y, z, a, b, c) => (pos.push(x, y, z), nor.push(a, b, c), pos.length / 3 - 1);
@@ -152,7 +174,7 @@ function slabGeo(w, d, h, r, { hole, bev = Math.min(.05, h / 3), low = bev, n = 
   else { const a = put(0, h, 0, 0, 1, 0), b = put(0, 0, 0, 0, -1, 0); for (let i = 0; i < m; i++) { const j = (i + 1) % m; idx.push(a, top[j], top[i], b, bottom[i], bottom[j]); } }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
-const plate = (w, d, h, r, mat, opt) => new THREE.Mesh(slabGeo(w, d, h, r, opt), mat);
+const plate = (w, d, h, r, mat, opt) => new THREE.Mesh(slabGeo(w, d, h, r, Array.isArray(opt) ? { hole: opt } : opt), mat);
 function merge(list) {
   const pos = [], nor = [], idx = [];
   for (const g of list) { const o = pos.length / 3; for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v); for (const v of g.index.array) idx.push(v + o); g.dispose(); }
@@ -161,30 +183,66 @@ function merge(list) {
 function paper(w, h, pw, draw) {   // a flat, transparent print, facing up
   const c = document.createElement("canvas"); c.width = pw; c.height = Math.round(pw * h / w); const x = c.getContext("2d"); x.scale(pw / w, pw / w); draw(x);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = sharp;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, depthWrite: false })); m.material.userData.alpha = true; m.rotation.x = -Math.PI / 2; return m;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, depthWrite: false })); m.material.userData.decal = true; m.rotation.x = -Math.PI / 2; return m;
 }
 const FONT = "-apple-system, 'SF Pro Text', Helvetica, Arial, sans-serif";
 const at = (m, x, y, z) => (m.position.set(x, y, z), m);
 
-// Parts that are drawn for orientation only. They are not in the heat model.
-const body = std(0xd3d5d8, .36, .92), seam = std(0x6d7074, .5, .8), black = std(0x141416, .42, .1), dark = std(0x050506, .6, 0), board = std(0x17332f, .55, .1), cell = std(0x26272a, .5, .2), pouch = std(0x35363a, .38, .35), silver = std(0xd2d5da, .28, .95), gold = std(0xe0b15e, .3, .95), rubber = std(0x2a2a2d, .85, 0);
+// Parts that are drawn for orientation only. They are not in the heat model. Layout is typical, not exact.
+const body = std(0xd3d5d8, .36, .92), seam = std(0x6d7074, .5, .8), dark = std(0x050506, .6, 0), black = std(0x141517, .6, .1, { roughnessMap: rough }),
+  rubber = std(0x0c0c0d, .92, 0), hole = std(0x030303, 1, 0), board = std(0xffffff, .62, .15), shield = std(0x9da2a8, .34, .9, { roughnessMap: rough }), graphite = std(0x1d1f22, .46, .35, { roughnessMap: rough }),
+  silver = std(0xd4d8dc, .24, 1), gold = std(0xd9a441, .26, 1);
 const rim = new THREE.Group(), guts = new THREE.Group(), deck = new THREE.Group(), lid = new THREE.Group(), OW = W + .36, OD = D + .36;
-rim.add(at(plate(OW, OD, .256, 1.28, body, { hole: [W - .24, D - .24, 1.4], bev: .012, low: .13, n: 28 }), 0, -.008, 0));   // laps over the edge of the heat surface
-for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) rim.add(at(plate(1.3, 1.3, .12, .649, rubber, { bev: .02, low: .05 }), x, -.11, z));
+const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m), cyl = (rad, h, m, n = 28) => new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, h, n), m);
+function face(w, d, map, extra = {}) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map, transparent: true, roughness: .6, metalness: .1, ...extra })); m.material.userData.decal = true; m.material.depthWrite = false; m.renderOrder = 2; m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return m; }
+function screw(g, x, y, z, rad = .2, m = silver) { g.add(at(cyl(rad, .07, m), x, y, z)); const slot = cyl(rad * .5, .075, hole, 5); g.add(at(slot, x, y + .003, z)); }
+function instances(g, geo, m, list) { const im = new THREE.InstancedMesh(geo, m, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, sx = 1, sy = 1, sz = 1, ry = 0], i) => { o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.y = ry; o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); g.add(im); return im; }
+
+{ // bottom case, feet and screws
+  rim.add(at(plate(OW, OD, .256, 1.28, body, { hole: [W - .24, D - .24, 1.4], bev: .012, low: .13, n: 28 }), 0, -.008, 0));   // laps over the edge of the heat surface
+  for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) rim.add(at(plate(1.3, 1.3, .12, .649, rubber, { bev: .02, low: .05 }), x, -.11, z));
+  for (const [x, z] of [[-14, -9.7], [14, -9.7], [-14, 9.7], [14, 9.7]].map(q => [q[0] * KX, q[1] * KZ])) { rim.add(at(cyl(.17, .03, silver), x, -.012, z)); rim.add(at(cyl(.08, .04, hole, 5), x, -.014, z)); }
+}
 { // logic board along the hinge, batteries along the front, no fan
-  guts.add(at(plate(27.6, 8.4, .1, .5, board, { bev: .02 }), 0, .1, -5.6));
-  const chip = (x, z, w, d, h, m) => guts.add(at(plate(w, d, h, .12, m, { bev: .03, n: 6 }), x, .2, z));
-  chip(.2, -4.6, 5, 3.9, .07, black); chip(-.75, -4.6, 2.7, 2.9, .16, silver); chip(1.75, -5.5, 1.5, 1.6, .15, black); chip(1.75, -3.7, 1.5, 1.6, .15, black);
-  chip(-4.6, -5, 1.1, 1.7, .12, silver); chip(-6.1, -5, 1.1, 1.7, .12, silver);
-  chip(-10.3, -6.6, 4.4, 3.2, .14, silver); chip(-10.3, -3.1, 3.2, 1.9, .12, black); chip(5.6, -7.2, 3.4, 2.2, .14, black); chip(10.2, -5.6, 4.6, 4.2, .14, silver); chip(4.9, -3.6, 1.6, 1.6, .1, black); chip(7.1, -3.7, 1, 1, .1, black); chip(-7.4, -7.8, 1.3, 1, .1, black); chip(-4.6, -7.6, 2, 1.2, .1, black);
-  const rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), N = 420, bits = new THREE.InstancedMesh(new THREE.BoxGeometry(.2, .07, .1), std(0xffffff, .45, .4), N), o = new THREE.Object3D(), tint = [0xb99a6b, 0x2b2b2e, 0xc9ccd0].map(c => new THREE.Color(c));
-  const rows = [[-7.8, 7.6, -9.3], [-7.8, 3.6, -8.8], [-7.6, 7.6, -2], [-7.6, 7.6, -2.4], [3.3, 7.4, -5.2], [3.3, 7.4, -5.6], [-3.6, -2.6, -6.2], [-3.6, -2.6, -3.4], [-7.6, -4, -6.4], [-7.6, -4, -3.4]];
-  for (let i = 0; i < N; i++) { const r = rows[i % rows.length], turn = i % 3 === 0; o.position.set(mix(r[0], r[1], Math.round(rnd() * 44) / 44), .23, r[2]); o.rotation.y = turn ? Math.PI / 2 : 0; o.updateMatrix(); bits.setMatrixAt(i, o.matrix); bits.setColorAt(i, tint[i % 7 % 3]); }
-  guts.add(bits);
-  for (const [x, z] of [[-13.2, -9.1], [-7.9, -9.1], [7.95, -9.1], [13.2, -9.1], [-13.2, -2], [-3.4, -2.9], [3.1, -2.9], [13.2, -2]]) { guts.add(at(plate(.62, .62, .03, .309, gold, { bev: .01, n: 10, seg: 2 }), x, .195, z)); guts.add(at(plate(.38, .38, .1, .189, silver, { bev: .03, n: 10, seg: 3 }), x, .2, z)); }
-  const pack = (x, z, w, d) => { guts.add(at(plate(w, d, .3, .35, cell, { bev: .09 }), x, 0, z)); guts.add(at(plate(w - .5, d - .5, .05, .22, pouch, { bev: .03 }), x, .28, z)); };
-  for (const s of [-1, 1]) { pack(s * 2.25, 3.8, 3.9, 8); for (const z of [1.7, 5.9]) pack(s * 7.9, z, 6.2, 3.9); guts.add(at(plate(1.7, 8, .34, .5, black, { bev: .1 }), s * 12.9, 0, 3.8)); guts.add(at(plate(.7, 5.6, .03, .34, seam, { bev: .01 }), s * 12.9, .33, 3.8)); }
-  guts.add(at(plate(1.1, 5.2, .05, .1, black), 0, .36, .6)); guts.add(at(plate(5.4, .8, .12, .15, silver), 0, 0, 9.1));
+  const BW = 27.6, BD = 8.4;
+  guts.add(at(plate(BW, BD, .1, .5, std(0x15211c, .7, .1)), 0, .1, -5.6));
+  const pcb = tex(2048, 624, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#1a2b24"); g.addColorStop(1, "#13201b"); x.fillStyle = g; x.beginPath(); x.roundRect(0, 0, w, h, 38); x.fill();
+    x.lineWidth = 2; for (let i = 0; i < 260; i++) { x.strokeStyle = rand() < .5 ? "rgba(74,122,98,.42)" : "rgba(40,74,60,.7)"; let a = rand() * w, b = rand() * h; x.beginPath(); x.moveTo(a, b); for (let k = 0; k < 4; k++) { const l = 14 + rand() * 90, q = Math.floor(rand() * 4); a += [l, -l, l * .7, 0][q]; b += [0, 0, l * .7, l][q]; x.lineTo(a, b); } x.stroke(); }
+    for (let i = 0; i < 900; i++) { const a = rand() * w, b = rand() * h; x.fillStyle = "rgba(205,158,78,.75)"; x.beginPath(); x.arc(a, b, 2.4, 0, 7); x.fill(); x.fillStyle = "#101a16"; x.beginPath(); x.arc(a, b, 1, 0, 7); x.fill(); }
+    x.strokeStyle = "rgba(225,232,228,.5)"; x.fillStyle = "rgba(225,232,228,.6)"; x.font = "15px Helvetica"; x.lineWidth = 1.5;
+    for (let i = 0; i < 46; i++) { const a = 30 + rand() * (w - 120), b = 24 + rand() * (h - 60); x.strokeRect(a, b, 22 + rand() * 40, 14 + rand() * 18); x.fillText("CRULJ"[i % 5] + (100 + i * 7), a, b - 4); }
+  });
+  guts.add(at(face(BW - .06, BD - .06, pcb), 0, .203, -5.6));
+  const chip = (x, z, w, d, h, m) => { const c = plate(w, d, h, .08, m); guts.add(at(c, x, .2, z)); return c; };
+  const label = (x, y, z, w, d, lines, color = "rgba(200,203,208,.55)") => { const m = face(w, d, tex(512, Math.round(512 * d / w), (c, tw, th) => { c.fillStyle = color; const f = th / (lines.length + 1.6); c.font = `600 ${Math.min(f, 58)}px Helvetica`; c.textAlign = "center"; lines.forEach((t, i) => c.fillText(t, tw / 2, f * (i + 1.35))); }), { roughness: .5 }); guts.add(at(m, x, y, z)); };
+  const can = (x, z, w, d, h) => { chip(x, z, w, d, h, shield); guts.add(at(plate(w - .22, d - .22, .025, .1, graphite), x, .2 + h, z));   // metal shield under a graphite sheet
+    const pads = []; for (let i = -w / 2 + .2; i < w / 2; i += .42) pads.push([x + i, .23, z - d / 2 - .03], [x + i, .23, z + d / 2 + .03]); instances(guts, new THREE.BoxGeometry(.18, .05, .07), silver, pads); };
+  can(.2, -4.6, 5, 4, .17); can(-10.3, -6.7, 4.6, 3.3, .15); can(5.9, -7.2, 3.6, 2.3, .15); can(10.4, -5.7, 4.6, 4.4, .15);
+  label(.2, .403, -4.6, 3, 1, ["SoC", "die is on the underside"]);
+  for (const x of [-4.6, -6.2]) { chip(x, -4.9, 1.25, 1.9, .13, black); label(x, .338, -4.9, 1.05, .8, ["MEM", "LPDDR"]); }
+  for (const [x, z] of [[-10.9, -3.1], [-9.1, -3.1]]) { chip(x, z, 1.5, 1.7, .12, black); label(x, .328, z, 1.2, .7, ["NAND"]); }
+  chip(4.9, -3.5, 1.3, 1.3, .1, black); chip(6.9, -3.6, .9, .9, .1, black); chip(-7.9, -8.1, 1.1, 1.1, .1, black); chip(-3.2, -8.3, 1.5, .9, .1, black); chip(2.4, -8.5, .8, .8, .1, black);
+  const parts = [[], [], []], ends = []; let guard = 0;   // resistors, capacitors, inductors in tidy rows
+  const taken = [[.2, -4.6, 5.5, 4.5], [-10.3, -6.7, 5, 3.7], [5.9, -7.2, 4, 2.7], [10.4, -5.7, 5, 4.8], [-5.4, -4.9, 3.2, 2.3], [-10, -3.1, 3.8, 2.1], [4.9, -3.5, 1.7, 1.7], [6.9, -3.6, 1.3, 1.3], [-7.9, -8.1, 1.5, 1.5], [-3.2, -8.3, 1.9, 1.3], [2.4, -8.5, 1.2, 1.2]];
+  while (parts[0].length < 190 && guard++ < 4000) { const x0 = mix(-13.2, 12.6, rand()), z0 = mix(-9.4, -1.8, rand()), n = 2 + Math.floor(rand() * 6), turn = rand() < .5, kind = rand() < .72 ? 0 : rand() < .75 ? 1 : 2;
+    for (let i = 0; i < n; i++) { const x = x0 + (turn ? 0 : i * .27), z = z0 + (turn ? i * .27 : 0); if (x > 13.2 || z > -1.7 || taken.some(q => Math.abs(x - q[0]) < q[2] / 2 && Math.abs(z - q[1]) < q[3] / 2)) continue;
+      const k = kind === 2 ? 1.9 : 1; parts[kind].push([x, .225 + .02 * k, z, k, k, k, turn ? 0 : Math.PI / 2]); if (kind < 2) for (const e of [-1, 1]) ends.push([x + (turn ? e * .085 : 0), .245, z + (turn ? 0 : e * .085)]); if (kind === 2) break; } }
+  instances(guts, new THREE.BoxGeometry(.15, .075, .1), std(0x9a7c55, .55, .05), parts[0]); instances(guts, new THREE.BoxGeometry(.15, .07, .1), std(0x1b1c1e, .5, .1), parts[1]); instances(guts, new THREE.BoxGeometry(.24, .1, .24), std(0x5b5e63, .45, .6), parts[2]); instances(guts, new THREE.BoxGeometry(.045, .08, .105), silver, ends);
+  for (const [x, z, w] of [[-12.6, -2.1, 1.4], [-.2, -1.95, 2.2], [8.6, -2.6, 1.8], [12.4, -2.5, 1.3], [-5.6, -9.1, 1.6], [9.4, -9.2, 1.5]]) { guts.add(at(box(w, .16, .34, std(0xd9d4c4, .6, 0)), x, .28, z)); guts.add(at(box(w - .16, .05, .16, gold), x, .355, z)); }
+  for (const [z, d] of [[-8.6 * 1, 1.7], [-6.3, 1], [-4.7, 1]]) guts.add(at(box(.9, .3, d, shield), -14.35, .22, z));   // port modules
+  guts.add(at(box(.8, .3, .6, shield), 14.4, .22, -8.4));
+  guts.add(at(plate(24, .55, .16, .2, black), 0, .1, -10.25));                                   // antenna bar at the hinge
+  for (const [x, z] of [[-13.2, -9.1], [-7.2, -9.3], [3.9, -9.2], [13.2, -9.1], [-13.2, -2], [-3.4, -1.95], [3.3, -1.95], [13.2, -2.05]]) { guts.add(at(cyl(.3, .02, gold), x, .212, z)); screw(guts, x, .25, z, .2); }
+  const cellTex = tex(1024, 768, (x, w, h) => { x.fillStyle = "#17181a"; x.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(255,255,255,${rand() * .03})`; x.fillRect(rand() * w, rand() * h, 2, 2); }
+    x.strokeStyle = "rgba(255,255,255,.07)"; x.lineWidth = 3; x.strokeRect(24, 24, w - 48, h - 48); x.fillStyle = "rgba(215,217,220,.5)"; x.font = "600 34px Helvetica"; x.fillText("Li-ion", 70, 110); x.font = "19px Helvetica"; for (let i = 0; i < 7; i++) x.fillRect(70, 150 + i * 24, 120 + ((i * 97) % 190), 5);
+    x.strokeStyle = "rgba(215,217,220,.5)"; x.lineWidth = 4; x.strokeRect(w - 190, 76, 110, 56); x.fillRect(w - 80, 92, 9, 24); });
+  const cellMat = std(0x1b1c1f, .5, .15), cellBox = (x, z, w, d) => { guts.add(at(plate(w, d, .36, .32, cellMat), x, 0, z)); guts.add(at(face(w - .22, d - .22, cellTex, { roughness: .42 }), x, .364, z)); };
+  for (const q of [-1, 1]) { cellBox(q * 2.3, 3.8, 4, 8); for (const z of [1.72, 5.88]) cellBox(q * 7.95, z, 6.3, 3.95);
+    guts.add(at(plate(1.75, 8, .36, .5, black), q * 13, 0, 3.8)); const holes = []; for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) holes.push([q * 13 + (j - 1.5) * .26, .366, 1.6 + i * .26]); instances(guts, new THREE.CylinderGeometry(.07, .07, .012, 10), hole, holes);
+    for (const z of [.35, 7.3]) screw(guts, q * 13.55, .39, z, .14); }
+  guts.add(at(plate(1.25, 5.6, .045, .1, std(0x1a1a1c, .5, .05)), 0, .385, .7)); guts.add(at(box(1.1, .012, .5, gold), 0, .433, -1.7));
+  guts.add(at(plate(5.6, .85, .12, .12, shield), 0, 0, 9.05)); for (const x of [-2.4, -.8, .8, 2.4]) screw(guts, x, .14, 9.05, .13);
 }
 guts.scale.set(KX, 1, KZ);
 { // unibody top: keyboard, trackpad and ports
@@ -218,18 +276,19 @@ const screenTex = new THREE.CanvasTexture(screen); screenTex.anisotropy = sharp;
 screenTex.flipY = false;
 { // lid, hinged at the back edge of the deck
   const slab = new THREE.Group(); slab.add(plate(OW, OD, .3, 1.28, body, { bev: .1, low: .04, n: 28 })); slab.add(at(plate(OW - .16, OD - .16, .03, 1.2, std(0x030304, .16, 0), { bev: .008, n: 28 }), 0, -.012, 0));
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), exact(new THREE.MeshBasicMaterial({ map: screenTex, transparent: true }))); face.material.userData.alpha = true;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), exact(new THREE.MeshBasicMaterial({ map: screenTex, transparent: true }))); face.material.userData.decal = true;
   for (let u = face.geometry.attributes.uv, i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i));
   face.rotation.x = Math.PI / 2; face.position.set(0, -.022, D / 2 - .5 - SH / 2); slab.add(face);
   slab.position.z = D / 2; lid.add(slab); lid.position.set(0, .26, -D / 2); deck.add(lid);
 }
+for (const g of [rim, guts, deck]) g.traverse(o => { if (o.isMesh && !(o.material.isMeshBasicMaterial)) { o.castShadow = !(o.geometry.type === "PlaneGeometry"); o.receiveShadow = true; } });
 // Soft contact shadow, worked out as a blurred rectangle.
-const shade = (() => {
+const ground = (() => {
   const n = 160, w = W * 1.9, d = D * 1.9, c = document.createElement("canvas"); c.width = c.height = n; const x = c.getContext("2d"), im = x.createImageData(n, n), soft = v => 1 / (1 + Math.exp(-1.7 * v)), edge = (v, a, s) => soft((v + a) / s) * soft((a - v) / s);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = (i / (n - 1) - .5) * w, v = (j / (n - 1) - .5) * d, fade = clamp((1 - Math.max(Math.abs(u) / w, Math.abs(v) / d) * 2) * 5, 0, 1); im.data[(j * n + i) * 4 + 3] = 255 * fade * (.5 * edge(u, W / 2 - .2, .5) * edge(v, D / 2 - .2, .5) + .5 * edge(u, W / 2 - 1, 2.6) * edge(v, D / 2 - .6, 2.6)); }
   x.putImageData(im, 0, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = -1; return m;
 })();
-scene.add(shade);
+scene.add(ground);
 scene.add(rim, guts, deck);
 
 /* ---------- simulated layers: every coloured surface comes from the solver ---------- */
@@ -256,7 +315,7 @@ function buildLayers(model) {
       for (let i = 0; i < w; i++) { quad(node(i, jc, k), node(i + 1, jc, k), node(i + 1, jc, k + 1), node(i, jc, k + 1)); quad(node(i, d, k), node(i, d, k + 1), node(i + 1, d, k + 1), node(i + 1, d, k)); }
       for (let j = jc; j < d; j++) { quad(node(0, j, k), node(0, j, k + 1), node(0, j + 1, k + 1), node(0, j + 1, k)); quad(node(w, j, k), node(w, j + 1, k), node(w, j + 1, k + 1), node(w, j, k + 1)); } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, exact(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
     m.userData = { li, src, temp: new Float32Array(src.length) }; scene.add(m);
     if (cut || li) { const x0 = wx(L.x[0]), x1 = wx(L.x[1]), z0 = wz(L.y[1]), z1 = wz(cut ? model.y[j0 + jc] : L.y[0]), b = new THREE.BoxGeometry(x1 - x0, 1, z1 - z0); b.translate((x0 + x1) / 2, .5, (z0 + z1) / 2);
       if (!(cut && li === 0)) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(b), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: cut ? .75 : .3 })));
@@ -274,7 +333,7 @@ let rise = new Float32Array(0);
 function paint(room, lo, hi) {
   for (const m of view.cut ? heatCut : heat) { const { src, temp } = m.userData, c = m.geometry.attributes.color.array;
     for (let i = 0; i < src.length; i++) { let s = 0; for (const k of src[i]) s += rise[k]; const t = room + s / src[i].length; temp[i] = t;
-      const q = clamp(Math.round((t - lo) / (hi - lo) * 255), 0, 255) * 3; c[i * 3] = LUT[q]; c[i * 3 + 1] = LUT[q + 1]; c[i * 3 + 2] = LUT[q + 2]; }
+      const q = clamp(Math.round((t - lo) / (hi - lo) * 255), 0, 255) * 3; c[i * 3] = LIN[q]; c[i * 3 + 1] = LIN[q + 1]; c[i * 3 + 2] = LIN[q + 2]; }
     m.geometry.attributes.color.needsUpdate = true; }
 }
 
@@ -283,32 +342,34 @@ function paint(room, lo, hi) {
 const VIEWS = {
   whole: { name: "Whole Mac", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, deck: .52, open: 1.92, solid: 1, inside: 1, cam: [-.5, 1.2, 84], look: [0, 7.6, -3] },
   exploded: { name: "Exploded", y: [0, 4.4, 7, 8.8], h: [.4, .3, .22, .5], guts: 18, deck: 30, open: 1.92, solid: 0, inside: 1, cam: [-.5, 1.14, 86], look: [0, 7.6, 0] },
-  cutaway: { name: "Cutaway", y: [0, 1.5, 2.4, 2.9], h: [1.5, .9, .5, 1.3], guts: 14, deck: 24, open: 1.92, solid: 0, inside: 0, cut: true, cam: [-.16, 1.3, 27], look: [.6, 1.7, -4.6] },
+  cutaway: { name: "Cutaway", y: [0, 1.5, 2.4, 2.9], h: [1.5, .9, .5, 1.3], guts: 14, deck: 24, open: 1.92, solid: 0, inside: 0, cut: true, cam: [-.16, 1.27, 27], look: [.6, 1.7, -4.6] },
   underside: { name: "Underside", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, deck: .52, open: 0, solid: 1, inside: 1, cam: [-.4, 2.3, 64], look: [0, .4, 0] },
 };
 let view = VIEWS.exploded, now = null, orbit = { th: -.55, ph: 1.2, r: 66, look: [0, 6, -3] }, moved = false;
 const copy = v => ({ ...v, y: [...v.y], h: [...v.h] });
 function setView(key, jump) {
-  view = VIEWS[key]; moved = false; if (jump || !now) { now = copy(view); [orbit.th, orbit.ph, orbit.r] = view.cam; orbit.look = [...view.look]; }
+  view = VIEWS[key]; moved = false; if (typeof busyUntil !== "undefined") lively(1800); if (jump || !now) { now = copy(view); [orbit.th, orbit.ph, orbit.r] = view.cam; orbit.look = [...view.look]; }
   document.querySelectorAll("#views button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === key));
 }
 for (const [k, v] of Object.entries(VIEWS)) $("views").append(el("button", { "data-v": k, on: { click: () => setView(k) } }, v.name));
 const allMats = g => { const s = new Set(); g.traverse(o => o.material && s.add(o.material)); return [...s]; };
 // deck and guts fade separately, so they need their own copies of shared materials
 for (const g of [guts, deck]) { const own = new Map(); g.traverse(o => { if (!o.material) return; if (!own.has(o.material)) { const c = o.material.clone(); c.onBeforeCompile = o.material.onBeforeCompile; own.set(o.material, c); } o.material = own.get(o.material); }); }
-{ let n = 1; lid.traverse(o => o.renderOrder = n++); for (const o of deck.children) if (o !== lid) o.renderOrder = n++; }   // while fading, draw back to front
+{ let n = 3; lid.traverse(o => o.renderOrder = n++); for (const o of deck.children) if (o !== lid) o.renderOrder = n++; }   // while fading, draw back to front
 const deckMats = allMats(deck), gutMats = allMats(guts);
+let moving = true;   // shadows are redrawn only while parts move
 function pose(dt) {
+  moving = ["guts", "deck", "open", "solid", "inside"].some(k => Math.abs(now[k] - view[k]) > .002) || now.y.some((v, i) => Math.abs(v - view.y[i]) > .002);
   const f = calm ? 1 : 1 - Math.exp(-dt * 4.2);
   for (const k of ["guts", "deck", "open", "solid", "inside"]) now[k] = mix(now[k], view[k], f);
   for (let i = 0; i < 4; i++) { now.y[i] = mix(now.y[i], view.y[i], f); now.h[i] = mix(now.h[i], view.h[i], f); }
-  if (!moved) { const zoom = Math.max(1, 1.25 / ((holder.clientWidth - inset.l - inset.r) / Math.max(1, holder.clientHeight - inset.t))); orbit.th = mix(orbit.th, view.cam[0], f); orbit.ph = mix(orbit.ph, view.cam[1], f); orbit.r = mix(orbit.r, view.cam[2] * zoom, f); }
+  if (!moved) { const zoom = Math.max(1, 1.25 / ((holder.clientWidth - inset.l - inset.r) / Math.max(1, holder.clientHeight - inset.t - inset.b))); orbit.th = mix(orbit.th, view.cam[0], f); orbit.ph = mix(orbit.ph, view.cam[1], f); orbit.r = mix(orbit.r, view.cam[2] * zoom * (BOOT.embedded ? holder.clientHeight / Math.max(200, holder.clientHeight - inset.t - inset.b) * (view.cut ? 1.3 : .8) : 1), f); }
   orbit.look = orbit.look.map((v, i) => mix(v, view.look[i], f));
   heat.forEach((m, i) => { m.visible = !view.cut; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
   heatCut.forEach((m, i) => { m.visible = !!view.cut; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
-  rim.visible = shade.visible = !view.cut; rim.position.y = now.y[0]; rim.scale.y = now.h[0] / .24; shade.position.y = now.y[0] - .13;
+  rim.visible = !view.cut; rim.position.y = now.y[0]; rim.scale.y = now.h[0] / .24; ground.position.y = now.y[0] - .13;
   guts.position.y = now.guts; deck.position.y = now.deck; lid.rotation.x = -now.open;
-  for (const [g, mats, o] of [[deck, deckMats, now.solid], [guts, gutMats, now.inside]]) { g.visible = o > .02; for (const m of mats) { m.opacity = o; m.transparent = m.userData.alpha || o < .99; m.depthWrite = o > .5 && !m.userData.alpha; } }
+  for (const [g, mats, o] of [[deck, deckMats, now.solid], [guts, gutMats, now.inside]]) { g.visible = o > .02; for (const m of mats) { const d = m.userData.decal; m.opacity = o; m.transparent = d || o < .99; m.depthWrite = !d && o > .5; } }
   const s = Math.sin(orbit.ph); cam.position.set(orbit.look[0] + orbit.r * s * Math.sin(orbit.th), orbit.look[1] + orbit.r * Math.cos(orbit.ph), orbit.look[2] + orbit.r * s * Math.cos(orbit.th)); cam.lookAt(...orbit.look);
 }
 { // drag to turn, wheel or pinch to zoom, hover to read a temperature
@@ -348,7 +409,7 @@ function placeTags() {
 }
 
 /* ---------- heat path: dots per watt, following the route heat takes ---------- */
-const DOTS = 160, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), DOTS), seeds = Array.from({ length: DOTS }, (_, i) => ({ p: i / DOTS, a: Math.random() * 6.283, d: Math.sqrt(Math.random()), x: Math.random() - .5, z: Math.random() - .5 })), dotObj = new THREE.Object3D();
+const DOTS = 160, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff3d0, toneMapped: false }), DOTS), seeds = Array.from({ length: DOTS }, (_, i) => ({ p: i / DOTS, a: Math.random() * 6.283, d: Math.sqrt(Math.random()), x: Math.random() - .5, z: Math.random() - .5 })), dotObj = new THREE.Object3D();
 dots.frustumCulled = false; scene.add(dots);
 let flowClock = 0;
 function flow(dt) {
@@ -393,7 +454,10 @@ function advance(dt) {
 async function pollLive() {
   if (state.mode !== "live") return;
   try { const s = await api("status/" + state.live.n), L = state.live, m = state.model;
-    for (const q of s.samples) { const w = q.system_w != null ? Math.max(0, q.system_w - q.soc_w) : 3;
+    for (const q of s.samples) {
+      // Whole-machine power can include battery charging, which is not heat. Decide once, at rest.
+      if (!L.n) L.useSystem = q.system_w != null && q.system_w - q.soc_w <= 12;
+      const w = L.useSystem && q.system_w != null ? Math.max(0, q.system_w - q.soc_w) : 0;
       if (!L.n) { state.a = Object.fromEntries(TIMS.map(k => [k, settled(m.tims[k], q.soc_w, w)])); state.room = q.die_c - chipRise(m.tims.paste, state.a.paste); }
       else for (const k of TIMS) state.a[k] = step(m.tims[k], state.a[k], q.t_s - L.last, q.soc_w, w);
       L.last = state.t = q.t_s; L.n++; state.watts = q.soc_w; state.other = w; state.hist.push([q.t_s, state.room + chipRise(m.tims[state.tim], state.a[state.tim]), q.die_c]); }
@@ -453,7 +517,7 @@ function readouts() {
 let ui = {};
 function theme() {
   const c = getComputedStyle(document.documentElement), v = n => c.getPropertyValue(n).trim(); ui = { grid: v("--grid"), text: v("--ink2"), ink: v("--ink"), sim: v("--sim"), meas: v("--meas") };
-  dots.material.color.set(night.matches ? 0xfff3d0 : 0xff9f0a); shade.material.opacity = night.matches ? .85 : .38; gl.toneMappingExposure = night.matches ? .82 : 1;
+  dots.material.color.set(isDark() ? 0xfff3d0 : 0xff9f0a); ground.material.opacity = isDark() ? .85 : .38; gl.toneMappingExposure = isDark() ? .82 : 1;
 }
 theme(); night.addEventListener("change", theme);
 const LCD = { grid: "rgba(255,255,255,.14)", text: "#b8b8c0", ink: "#ffffff", sim: "#ff7a33", meas: "#409cff" };
@@ -482,21 +546,28 @@ function drawScreen(die) {
 }
 
 /* ---------- main loop ---------- */
-const inset = { l: 0, r: 0, t: 0 };   // parts of the page that sit under glass
+const inset = { l: 0, r: 0, t: 0, b: BOOT.embedded ? 170 : 0 };   // parts of the page that sit under glass
 function size() {
   const w = holder.clientWidth, h = holder.clientHeight; if (!w || !h) return;
-  gl.setSize(w, h); cam.aspect = w / h; cam.setViewOffset(w, h, (inset.r - inset.l) / 2, -inset.t / 2, w, h); cam.updateProjectionMatrix();
+  gl.setSize(w, h); cam.aspect = w / h; cam.setViewOffset(w, h, (inset.r - inset.l) / 2, (inset.b - inset.t) / 2, w, h); cam.updateProjectionMatrix();
 }
-let last = 0, slow = 0, lcd = -1e9;
+let last = 0, slow = 0, busyUntil = 0, shadowsDue = 3, lcd = -1e9;
+// Drawing costs power, and power is heat. Full speed only while something moves; gentle otherwise,
+// and slowest of all while a real test is measuring this very chip.
+function lively(ms) { busyUntil = Math.max(busyUntil, performance.now() + ms); }
+for (const e of ["pointerdown", "pointermove", "wheel"]) holder.addEventListener(e, () => lively(700), { passive: true });
+lively(5000);
 function frame(ms) {
+  const rate = ms < busyUntil ? 60 : BOOT.live ? 8 : 30;
+  if (ms - last < 1000 / rate - 3) { requestAnimationFrame(frame); return; }
   const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms;
   if (state.model && state.a) {
     advance(dt); field(state.model.tims[state.tim], state.a[state.tim], rise);
     let top = state.top; if (state.mode === "sandbox") top = state.room + chipRise(state.model.tims.paste, settled(state.model.tims.paste, Math.max(4, state.power), state.other)); else if (state.mode === "replay") top = Math.max(...TIMS.map(k => state.run.peak?.[k + state.which] ?? 0)) || (top = Math.max(...state.run.sim.paste), (state.run.peak ??= {})["paste" + state.which] = top); else top = Math.max(state.room + 30, ...state.hist.slice(-1).map(r => r[1]), state.liveTop || 0), state.liveTop = top;
     state.top = mix(state.top, top, calm ? 1 : .08);
     pose(dt); paint(state.room, state.room, state.top); flow(dt);
-    if (ms - slow > 120) { slow = ms; const die = readouts(); drawChart(); if (now.solid > .1 && ms - lcd > 480) { lcd = ms; drawScreen(die); } $("lo").textContent = `${num(state.room, 0)} °C`; $("hi").textContent = `${num(state.top, 0)} °C`; probe(); if (BOOT.embedded) publish(die); }
-    placeTags(); gl.render(scene, cam);
+    if (ms - slow > 120) { slow = ms; const die = readouts(); drawChart(); if (now.solid > .1 && ms - lcd > 480) { lcd = ms; drawScreen(die); } $("lo").textContent = `${num(state.room, 0)} °C`; $("hi").textContent = `${num(state.top, 0)} °C`; if (BOOT.embedded) { const q = clamp(Math.round((die - 20) / 85 * 255), 30, 235) * 3; document.documentElement.style.setProperty("--heat", `rgb(${[0, 1, 2].map(i => Math.round(LUT[q + i] * 255))})`); } probe(); if (BOOT.embedded) publish(die); }
+    ground.visible = !view.cut; gl.shadowMap.needsUpdate = moving || shadowsDue-- > 0; if (moving) { shadowsDue = 2; lively(200); } placeTags(); gl.render(scene, cam);
   }
   requestAnimationFrame(frame);
 }
@@ -523,10 +594,10 @@ const ACTIONS = {
   source: v => pick(v), view: v => setView(v), which: v => useSet(v), power: v => state.power = +v, load: v => state.load = !!v, restart: () => resetSandbox(), speed: v => state.speed = +v, flow: v => state.flow = !!v,
   tim: v => { state.tim = v; if (state.mode === "sandbox") state.hist = []; }, seek: v => { state.t = +v; state.playing = false; },
   play: v => { const end = state.run?.t[state.run.t.length - 1]; if (v && state.t >= end) state.t = 0; state.playing = !!v; },
-  insets: v => { Object.assign(inset, v); for (const k of ["l", "r", "t"]) document.documentElement.style.setProperty("--" + k, inset[k] + "px"); size(); },
 };
-if (BOOT.embedded) document.documentElement.classList.add("embedded");
-window.__twin = { act: (name, v) => { ACTIONS[name](v); if (name !== "insets" && name !== "power" && name !== "seek" && state.model) drawPanel(); }, state, setView, pick, VIEWS, chip: () => state.room + chipRise(state.model.tims[state.tim], state.a[state.tim]) };
+window.__insets = v => { Object.assign(inset, v); for (const k of ["l", "r", "t"]) document.documentElement.style.setProperty("--" + k, inset[k] + "px"); size(); lively(1500); };
+if (BOOT.embedded) { document.documentElement.classList.add("embedded"); theme(); }
+window.__twin = { act: (name, v) => { ACTIONS[name](v); lively(1800); if (name !== "power" && name !== "seek" && state.model) drawPanel(); }, state, setView, pick, VIEWS, chip: () => state.room + chipRise(state.model.tims[state.tim], state.a[state.tim]) };
 </script>
 </body>
 </html>
