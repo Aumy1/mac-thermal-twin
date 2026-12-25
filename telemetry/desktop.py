@@ -73,12 +73,15 @@ def serve_desktop(db: Path, machine: dict) -> int:
     server = make_server(session)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(json.dumps({"port": server.server_address[1], "token": server.token}), flush=True)
+    threading.Thread(target=session.warm_up, daemon=True).start()
     try:
         while sys.stdin.buffer.read(1024):
             pass
     except KeyboardInterrupt:
         pass
     log.info("closing")
-    session.close()
+    session.close()     # stops any load and closes the recording
     server.shutdown()
-    return 0
+    logging.shutdown()
+    sys.stdout.flush()
+    os._exit(0)         # do not wait for a 3D model that is still being solved

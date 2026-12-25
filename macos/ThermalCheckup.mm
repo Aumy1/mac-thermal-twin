@@ -3,7 +3,8 @@
 #import <Cocoa/Cocoa.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <WebKit/WebKit.h>
-#import <objc/message.h>
+
+static const CGFloat PanelWidth = 276;
 
 typedef NS_ENUM(NSInteger, Kind) { KindHeader, KindNow, KindTwin, KindCompare, KindLive, KindRun };
 
@@ -142,7 +143,7 @@ static NSView *Pair(NSString *name, NSTextField *value) {
     NSArray *parts = @[_source, Column(@[_die, Text(@"Simulated chip temperature", NSFontTextStyleSubheadline, NSColor.secondaryLabelColor)], 0),
                        numbers, _sandbox, _replay, Column(@[materials, _note], 8), flow, about];
     NSStackView *all = Column(parts, 20);
-    all.edgeInsets = NSEdgeInsetsMake(12, 16, 20, 16);
+    all.edgeInsets = NSEdgeInsetsMake(18, 18, 20, 18);
     all.translatesAutoresizingMaskIntoConstraints = NO;
     NSScrollView *scroll = [NSScrollView new];
     scroll.drawsBackground = NO; scroll.hasVerticalScroller = YES;
@@ -151,7 +152,7 @@ static NSView *Pair(NSString *name, NSTextField *value) {
     scroll.contentView = clip;
     scroll.documentView = all;
     [NSLayoutConstraint activateConstraints:@[[all.widthAnchor constraintEqualToAnchor:clip.widthAnchor], [all.topAnchor constraintEqualToAnchor:clip.topAnchor], [all.leadingAnchor constraintEqualToAnchor:clip.leadingAnchor]]];
-    for (NSView *v in parts) [self stretch:v to:all inset:32];
+    for (NSView *v in parts) [self stretch:v to:all inset:36];
     self.view = scroll;
 }
 - (void)stretch:(NSView *)v to:(NSView *)outer inset:(CGFloat)inset {
@@ -327,18 +328,18 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     BOOL _testing, _polling, _quitting;
     NSInteger _seen;
     NSPopUpButton *_length, *_load;
-    NSSplitViewItem *_inspectorItem;
     Inspector *_inspector;
     PageHolder *_holder;
-    NSArray<NSLayoutConstraint *> *_fullBleed, *_insideSafeArea;
-    NSView *_transport;
+    NSView *_transport, *_panel;
     NSButton *_play;
     NSSlider *_scrub;
     NSTextField *_clock;
     NSPopUpButton *_speed;
     NSSegmentedControl *_views;
+    NSLayoutConstraint *_transportCenter;
     NSString *_lastInsets, *_mode;
     BOOL _playing, _inspectorWanted;
+    NSString *_progress;
     NSTextField *_name;
 }
 
@@ -390,15 +391,15 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     _page = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 900, 700) configuration:config];
     _page.navigationDelegate = self;
     NSViewController *main = [NSViewController new];
-    // Reports keep clear of the glass. The 3D scene runs under the sidebar and toolbar.
+    // Pages fill the window and run under the glass. They are told how much of them it covers.
     PageHolder *holder = _holder = [PageHolder new];
     _page.translatesAutoresizingMaskIntoConstraints = NO;
     [holder addSubview:_page];
-    NSLayoutGuide *safe = holder.safeAreaLayoutGuide;
-    [_page.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor].active = YES;
-    _insideSafeArea = @[[_page.topAnchor constraintEqualToAnchor:safe.topAnchor], [_page.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor], [_page.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor]];
-    _fullBleed = @[[_page.topAnchor constraintEqualToAnchor:holder.topAnchor], [_page.leadingAnchor constraintEqualToAnchor:holder.leadingAnchor], [_page.trailingAnchor constraintEqualToAnchor:holder.trailingAnchor]];
-    [NSLayoutConstraint activateConstraints:_insideSafeArea];
+    [NSLayoutConstraint activateConstraints:@[
+        [_page.topAnchor constraintEqualToAnchor:holder.topAnchor], [_page.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor],
+        [_page.leadingAnchor constraintEqualToAnchor:holder.leadingAnchor], [_page.trailingAnchor constraintEqualToAnchor:holder.trailingAnchor]]];
+    // Setting this turns off WebKit's own insets, which would stop the page at the toolbar.
+    SetIfAvailable(_page, @"obscuredContentInsets", [NSValue valueWithEdgeInsets:NSEdgeInsetsZero]);
     __weak App *weakSelf = self;
     holder.insetsChanged = ^{ [weakSelf sendInsets]; };
     [self buildTransportIn:holder];
@@ -406,6 +407,15 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     _inspector = [Inspector new];
     _inspector.send = ^(NSString *name, id value) { [weakSelf act:name value:value]; };
     _inspectorWanted = YES;
+    _panel = GlassView(_inspector.view, 20);
+    _panel.translatesAutoresizingMaskIntoConstraints = NO;
+    _panel.hidden = YES;
+    [holder addSubview:_panel];
+    [NSLayoutConstraint activateConstraints:@[
+        [_panel.topAnchor constraintEqualToAnchor:holder.safeAreaLayoutGuide.topAnchor constant:8],
+        [_panel.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor constant:-12],
+        [_panel.trailingAnchor constraintEqualToAnchor:holder.safeAreaLayoutGuide.trailingAnchor constant:-12],
+        [_panel.widthAnchor constraintEqualToConstant:PanelWidth]]];
 
     NSSplitViewController *split = [NSSplitViewController new];
     NSSplitViewItem *left = [NSSplitViewItem sidebarWithViewController:side];
@@ -413,14 +423,8 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     NSSplitViewItem *right = [NSSplitViewItem splitViewItemWithViewController:main];
     right.minimumThickness = 520;
     SetIfAvailable(right, @"automaticallyAdjustsSafeAreaInsets", @YES);
-    SEL make = NSSelectorFromString(@"inspectorWithViewController:");
-    _inspectorItem = [NSSplitViewItem respondsToSelector:make]
-        ? ((NSSplitViewItem * (*)(id, SEL, id)) objc_msgSend)(NSSplitViewItem.class, make, _inspector)
-        : [NSSplitViewItem splitViewItemWithViewController:_inspector];
-    _inspectorItem.minimumThickness = 252; _inspectorItem.maximumThickness = 340; _inspectorItem.canCollapse = YES;
-    _inspectorItem.collapsed = YES;
-    [split addSplitViewItem:left]; [split addSplitViewItem:right]; [split addSplitViewItem:_inspectorItem];
-    split.splitView.autosaveName = @"MainSplit2";
+    [split addSplitViewItem:left]; [split addSplitViewItem:right];
+    split.splitView.autosaveName = @"MainSplit3";
 
     _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1180, 780)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView
@@ -431,7 +435,9 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     _window.contentMinSize = NSMakeSize(760, 520);
     [_window setContentSize:NSMakeSize(1180, 780)];
     _window.toolbarStyle = NSWindowToolbarStyleUnified;
-    NSToolbar *bar = [[NSToolbar alloc] initWithIdentifier:@"MainToolbar2"];
+    _window.titlebarAppearsTransparent = YES;  // no strip behind the glass buttons
+    _window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+    NSToolbar *bar = [[NSToolbar alloc] initWithIdentifier:@"MainToolbar3"];
     bar.delegate = self; bar.allowsUserCustomization = YES; bar.autosavesConfiguration = YES;
     bar.displayMode = NSToolbarDisplayModeIconOnly;
     _window.toolbar = bar;
@@ -482,7 +488,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
     if (item.action == @selector(menuView:)) item.state = _views.selectedSegment == item.tag ? NSControlStateValueOn : NSControlStateValueOff;
-    if (item.action == @selector(toggleControls:)) item.title = _inspectorItem.collapsed ? @"Show Inspector" : @"Hide Inspector";
+    if (item.action == @selector(toggleControls:)) item.title = _panel.hidden ? @"Show Inspector" : @"Hide Inspector";
     return [self allows:item.action];
 }
 - (BOOL)validateToolbarItem:(NSToolbarItem *)item { return [self allows:item.action]; }
@@ -558,7 +564,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     [r addObject:[Row kind:KindTwin title:@"3D Model" detail:nil symbol:@"cube.transparent"]];
     [r addObject:[Row kind:KindCompare title:@"Compare" detail:nil symbol:@"arrow.left.arrow.right"]];
     if (_testing || _runs.count) [r addObject:[Row kind:KindHeader title:@"Tests" detail:nil symbol:nil]];
-    if (_testing) [r addObject:[Row kind:KindLive title:@"Current Test" detail:@"Running" symbol:@"waveform.path.ecg"]];
+    if (_testing) [r addObject:[Row kind:KindLive title:@"Current Test" detail:_progress ?: @"Starting" symbol:@"waveform.path.ecg"]];
     NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new], *isoMs = [NSISO8601DateFormatter new];
     isoMs.formatOptions |= NSISO8601DateFormatWithFractionalSeconds;
     NSDateFormatter *nice = [NSDateFormatter new];
@@ -654,13 +660,10 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
 - (void)load:(NSString *)path title:(NSString *)title {
     _window.title = title;
     BOOL three = _current.kind == KindTwin;
-    [NSLayoutConstraint deactivateConstraints:three ? _insideSafeArea : _fullBleed];
-    [NSLayoutConstraint activateConstraints:three ? _fullBleed : _insideSafeArea];
-    _inspectorItem.collapsed = !(three && _inspectorWanted);
-    if (!three) _transport.hidden = YES;
+    _panel.hidden = YES;  // both appear when the 3D page reports in
+    _transport.hidden = YES;
     _views.enabled = three;
-    for (NSToolbarItem *i in _window.toolbar.items)
-        if ([i.itemIdentifier isEqual:@"views"] || [i.itemIdentifier isEqual:@"inspector"]) SetIfAvailable(i, @"hidden", @(!three));
+    [self tidyToolbar];
     if (!_testing) _window.subtitle = _current.kind == KindRun ? _current.detail ?: @"" : @"";
     NSURL *url = [NSURL URLWithString:path relativeToURL:_backend.base].absoluteURL;
     BOOL samePage = _page.URL && [_page.URL.path isEqual:url.path] && [_page.URL.query isEqual:url.query];
@@ -668,6 +671,13 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
         [_page evaluateJavaScript:[NSString stringWithFormat:@"location.hash=%@", [self js:[@"#" stringByAppendingString:url.fragment]]] completionHandler:nil];
     } else [_page loadRequest:[NSURLRequest requestWithURL:url]];
     [_window.toolbar validateVisibleItems];
+}
+// Show only the commands that make sense right now. All of them stay in the menus.
+- (void)tidyToolbar {
+    BOOL three = _current.kind == KindTwin;
+    NSDictionary *show = @{@"views": @(three), @"inspector": @(three), @"export": @(_current.kind == KindRun), @"stop": @(_testing), @"new": @(!_testing)};
+    for (NSToolbarItem *i in _window.toolbar.items)
+        if (show[i.itemIdentifier]) SetIfAvailable(i, @"hidden", @(![show[i.itemIdentifier] boolValue]));
 }
 - (NSString *)js:(NSString *)text {
     NSData *d = [NSJSONSerialization dataWithJSONObject:@[text] options:0 error:nil];
@@ -703,12 +713,13 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     [_page evaluateJavaScript:[NSString stringWithFormat:@"window.__twin && __twin.act(%@, %@[0]); 0", [self js:name], v] completionHandler:nil];
 }
 - (void)sendInsets {
-    if (_current.kind != KindTwin) return;
     NSEdgeInsets i = _holder.safeAreaInsets;
-    NSString *key = NSStringFromRect(NSMakeRect(i.left, i.top, i.right, 0));
+    CGFloat right = i.right + (_panel.hidden ? 0 : PanelWidth + 12);
+    NSString *key = [NSString stringWithFormat:@"%.0f %.0f %.0f", i.left, i.top, right];
     if ([key isEqual:_lastInsets]) return;
     _lastInsets = key;
-    [self act:@"insets" value:@{@"l": @(i.left), @"r": @(i.right), @"t": @(i.top)}];
+    [_page evaluateJavaScript:[NSString stringWithFormat:@"window.__insets && __insets({l:%f, r:%f, t:%f}); 0", i.left, right, i.top] completionHandler:nil];
+    if (_backend.base) [_backend call:@"note" body:@{@"text": [NSString stringWithFormat:@"layout: page %@, glass covers left/top/right %@, glass class %d", NSStringFromSize(_page.frame.size), key, NSClassFromString(@"NSGlassEffectView") != nil]} then:^(id, NSData *, NSString *) {}];
 }
 - (void)buildTransportIn:(NSView *)holder {
     _play = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"play.fill" accessibilityDescription:@"Play"] target:self action:@selector(playPressed:)];
@@ -728,12 +739,16 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     _transport.translatesAutoresizingMaskIntoConstraints = NO;
     _transport.hidden = YES;
     [holder addSubview:_transport];
+    _transportCenter = [_transport.centerXAnchor constraintEqualToAnchor:holder.safeAreaLayoutGuide.centerXAnchor];
     [NSLayoutConstraint activateConstraints:@[
-        [_transport.centerXAnchor constraintEqualToAnchor:holder.safeAreaLayoutGuide.centerXAnchor],
-        [_transport.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor constant:-192]]];  // above the chart
+        [_transport.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor constant:-176],  // above the chart card
+        [_transport.heightAnchor constraintEqualToConstant:44]]];
+    _transportCenter.active = YES;
 }
 - (void)showTwinState:(NSDictionary *)s {
     if (_current.kind != KindTwin) return;
+    _panel.hidden = !_inspectorWanted;
+    _transportCenter.constant = _panel.hidden ? 0 : -(PanelWidth + 12) / 2;
     [self sendInsets];
     [_inspector update:s];
     _mode = s[@"mode"];
@@ -759,8 +774,9 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
 - (void)viewChanged:(id)s { [self showAngle:_views.selectedSegment]; }
 - (void)menuView:(NSMenuItem *)m { _views.selectedSegment = m.tag; [self showAngle:m.tag]; }
 - (void)toggleControls:(id)s {
-    _inspectorWanted = _inspectorItem.collapsed;
-    _inspectorItem.animator.collapsed = !_inspectorWanted;
+    _inspectorWanted = _panel.hidden;
+    _panel.hidden = !_inspectorWanted;
+    [self sendInsets];
 }
 
 #pragma mark Tests
@@ -813,6 +829,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     [_backend call:@"start" body:body then:^(id, NSData *, NSString *error) {
         if (error) { [self alert:@"The test didn’t start" text:error critical:NO]; return; }
         self->_seen = 0;
+        self->_progress = nil;
         [self setTesting:YES];
         self->_window.subtitle = @"Waiting for your password";
         [self rebuildRows];
@@ -824,6 +841,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     _testing = on;
     if (on) _activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled reason:@"Thermal test"];
     else if (_activity) { [NSProcessInfo.processInfo endActivity:_activity]; _activity = nil; }
+    [self tidyToolbar];
     [_window.toolbar validateVisibleItems];
 }
 - (void)stopTest:(id)sender {
@@ -843,8 +861,11 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
         if ([state isEqual:@"running"]) {
             NSDictionary *last = [s[@"samples"] lastObject];
             NSString *phase = @{@"idle": @"Measuring at rest", @"heat": @"Load is on", @"cool": @"Cooling down"}[last[@"phase"]] ?: @"Running";
-            if (last && ![self->_window.subtitle isEqual:@"Stopping"])
-                self->_window.subtitle = [NSString stringWithFormat:@"%@, %@ left", phase, TimeText([s[@"total_s"] doubleValue] - [last[@"t_s"] doubleValue])];
+            if (last && ![self->_window.subtitle isEqual:@"Stopping"]) {
+                NSString *left = TimeText([s[@"total_s"] doubleValue] - [last[@"t_s"] doubleValue]);
+                self->_window.subtitle = [NSString stringWithFormat:@"%@, %@ left", phase, left];
+                [self showProgress:phase];
+            }
         } else if ([state isEqual:@"done"] || [state isEqual:@"error"]) {
             [self setTesting:NO];
             self->_window.subtitle = @"";
@@ -855,6 +876,15 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
                 [self alert:@"The test stopped" text:[NSString stringWithFormat:@"%@\n\nThe load is off.", s[@"error"]] critical:NO];
         }
     }];
+}
+- (void)showProgress:(NSString *)text {
+    if ([text isEqual:_progress]) return;
+    _progress = text;
+    for (NSUInteger i = 0; i < _rows.count; i++)
+        if (_rows[i].kind == KindLive) {
+            _rows[i].detail = text;
+            [_table reloadDataForRowIndexes:[NSIndexSet indexSetWithIndex:i] columnIndexes:[NSIndexSet indexSetWithIndex:0]];
+        }
 }
 - (void)reloadRunsAndSelect:(NSInteger)run {
     [_backend call:@"runs" body:nil then:^(NSArray *runs, NSData *, NSString *error) {

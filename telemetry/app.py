@@ -1,6 +1,7 @@
 """Local web app. Listens on this Mac only and has no outside connections."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import secrets
@@ -196,11 +197,37 @@ class Session:
             return self.reports[run_id]
 
 
+    def _textbook_models(self) -> dict:
+        """Solving takes several seconds of full CPU, which would disturb a test. Solve once, keep it."""
+        key = hashlib.sha256(repr(mac()).encode())
+        for name in ("thermal/twin3d.py", "thermal/stack.py", "native/heat3d.cpp", "bin/heat3d"):
+            path = ROOT / name
+            key.update(path.read_bytes() if path.exists() else b"")
+        cache = self.db.parent / "models.json"
+        try:
+            saved = json.loads(cache.read_text())
+            if saved["key"] == key.hexdigest():
+                return saved["models"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        models = {"assumed": view_model(), "gap": view_model(stack=gap_stack())}
+        part = cache.with_suffix(".part")
+        part.write_text(json.dumps({"key": key.hexdigest(), "models": models}))
+        part.replace(cache)
+        return models
+
+    def warm_up(self) -> None:
+        """Prepare the 3D view when the app opens, not in the middle of a test."""
+        try:
+            self.twin(0)
+        except Exception:
+            log.exception("could not prepare the 3D models")
+
     def twin(self, run_id: int) -> dict:
         """Run 0 is the model with assumed values. Other ids add that recording."""
         with self.twin_lock:
             if 0 not in self.twins:
-                self.twins[0] = {"assumed": view_model(), "gap": view_model(stack=gap_stack())}
+                self.twins[0] = self._textbook_models()
             if run_id not in self.twins:
                 rep = self.report(run_id)
                 store = Store(self.db)
@@ -287,12 +314,16 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
                         raise ValueError
                     session.start(body)
                     return self._json({"ok": True})
+                if method == "POST" and parts == ["api", "note"]:  # layout details from the Mac app, for the log
+                    size = min(int(self.headers.get("Content-Length", 0)), 2000)
+                    log.info("app: %s", str(json.loads(self.rfile.read(size)).get("text", ""))[:400])
+                    return self._json({"ok": True})
                 if method == "POST" and parts == ["api", "stop"]:
                     session.stop()
                     return self._json({"ok": True})
             except (TelemetryError, LookupError, EngineError) as exc:
                 return self._json({"error": str(exc)}, 400)
-            except ValueError:
+            except (ValueError, AttributeError):
                 return self._json({"error": "bad request"}, 400)
             self._json({"error": "not found"}, 404)
 

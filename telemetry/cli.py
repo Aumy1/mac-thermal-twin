@@ -311,7 +311,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--load", choices=("cpu", "gpu", "both"), default="cpu")
     r.add_argument("--threads", type=int, default=4)
     r.add_argument("--duty", type=duty, default=1.0)
-    r.add_argument("--ambient", type=float, help="optional room temperature in C; Phase 2 can estimate it")
+    r.add_argument("--ambient", type=float, help="optional room temperature in C; longer tests can estimate it")
     r.add_argument("--label")
     r.add_argument("--max-die", type=float, default=Limits.hotspot_c)
     r.add_argument("--max-battery", type=float, default=Limits.battery_c)

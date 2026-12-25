@@ -1,4 +1,4 @@
-# Phase 3: the thermal stack in Fusion 360
+# The thermal stack in Fusion 360 (optional cross-check)
 
 Goal: predict the settled chip and case temperatures in Fusion, then check them against your Mac.
 Fusion's Thermal study is steady state, so use a `steady` run. Get your inputs first:
