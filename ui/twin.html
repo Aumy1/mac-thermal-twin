@@ -5,44 +5,54 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D thermal twin</title>
 <style>
-:root { color-scheme: dark; --bg: #131415; --panel: #1b1c1e; --ink: #efefef; --ink2: #a8a9ab; --line: #36383b; --sim: #e76624; --meas: #338ced; }
+:root { color-scheme: light dark; --bg: #ffffff; --panel: #f2f2f7; --card: #ffffff; --ink: #1d1d1f; --ink2: #63636a; --line: rgba(60, 60, 67, .16); --grid: #e5e5ea; --fillc: rgba(120, 120, 128, .14); --thumb: #ffffff; --glass: rgba(255, 255, 255, .74); --stage: radial-gradient(120% 95% at 50% 38%, #ffffff 0%, #f0f0f4 55%, #d9d9e0 100%); --sim: #e0560f; --meas: #0071e3; --accent: #0071e3; }
+@media (prefers-color-scheme: dark) { :root { --bg: #161617; --panel: #1c1c1e; --card: #2c2c2e; --ink: #f5f5f7; --ink2: #a1a1a6; --line: rgba(235, 235, 245, .14); --grid: #2f2f32; --fillc: rgba(120, 120, 128, .28); --thumb: #636366; --glass: rgba(44, 44, 46, .72); --stage: radial-gradient(120% 95% at 50% 38%, #3a3a3e 0%, #1f1f22 55%, #0c0c0d 100%); --sim: #ff7a33; --meas: #409cff; } }
 * { box-sizing: border-box; } [hidden] { display: none !important; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
-#app { display: grid; grid-template-columns: minmax(0, 1fr) 336px; height: 100vh; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+#app { display: grid; grid-template-columns: minmax(0, 1fr) 344px; height: 100vh; }
 #stage { position: relative; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr) 176px; }
-#scene { background: #2b2e32; position: relative; overflow: hidden; min-height: 0; }
+#scene { background: var(--stage); position: relative; overflow: hidden; min-height: 0; }
 #scene canvas { display: block; position: absolute; inset: 0; touch-action: none; cursor: grab; } #scene canvas:active { cursor: grabbing; }
-#views { position: absolute; left: 20px; top: 18px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 3; }
-#scale { position: absolute; left: 20px; bottom: 14px; width: 210px; z-index: 3; pointer-events: none; font-size: 13px; color: #c9cacc; }
-#ramp { height: 9px; border-radius: 5px; margin-bottom: 4px; } #scale div:last-child { display: flex; justify-content: space-between; }
-.tag3 { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; font-size: 13px; line-height: 1.25; padding-left: 9px; border-left: 2px solid var(--ink2); text-shadow: 0 0 4px #2b2e32, 0 0 4px #2b2e32, 0 0 4px #2b2e32; }
-.tag3 b { font-weight: 600; } .tag3 span { color: #c9cacc; display: block; font-variant-numeric: tabular-nums; }
-#probe { position: absolute; left: 0; top: 0; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; font-size: 13px; z-index: 4; white-space: nowrap; }
+.seg { display: flex; padding: 2px; border-radius: 9px; background: var(--fillc); }
+.seg button { flex: 1 1 auto; background: none; border-radius: 7px; padding: 5px 10px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.seg button[aria-pressed=true] { background: var(--thumb); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .16); }
+#views { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); z-index: 3; padding: 3px; border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); box-shadow: 0 0 0 .5px var(--line), 0 6px 20px rgba(0, 0, 0, .1); }
+#views button { border-radius: 999px; padding: 6px 15px; }
+#scale { position: absolute; left: 20px; bottom: 16px; width: 210px; z-index: 3; pointer-events: none; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+#ramp { height: 8px; border-radius: 4px; margin-bottom: 5px; } #scale div:last-child { display: flex; justify-content: space-between; }
+.tag3, #probe { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; font-size: 13px; line-height: 1.25; padding: 5px 10px; border-radius: 10px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); box-shadow: 0 0 0 .5px var(--line), 0 2px 8px rgba(0, 0, 0, .08); }
+.tag3 b { font-weight: 600; } .tag3 span { color: var(--ink2); display: block; font-variant-numeric: tabular-nums; }
+#probe { z-index: 4; font-variant-numeric: tabular-nums; }
 #plot { border-top: 1px solid var(--line); padding: 10px 20px 8px; position: relative; min-width: 0; }
 #plot canvas { width: 100%; height: 126px; display: block; }
 .legend { display: flex; gap: 18px; font-size: 13px; color: var(--ink2); height: 22px; }
 .legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
-#panel { border-left: 1px solid var(--line); background: var(--panel); padding: 20px; overflow-y: auto; }
-h1 { font-size: 17px; font-weight: 650; margin: 0 0 2px; } h2 { font-size: 15px; font-weight: 650; margin: 0 0 8px; }
+#panel { border-left: 1px solid var(--line); background: var(--panel); padding: 20px 16px; overflow-y: auto; }
+#panel > h1, #panel > p { padding: 0 4px; }
+h1 { font-size: 20px; font-weight: 700; letter-spacing: -.015em; margin: 0 0 2px; } h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
 .muted { color: var(--ink2); } .small { font-size: 13px; } p { margin: 0; }
-.block { padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--line); }
-.big { font-size: 42px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 14px 0 2px; }
-.pair { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; padding: 3px 0; }
+.block { padding: 14px; margin-top: 12px; border-radius: 12px; background: var(--card); }
+.big { font-size: 46px; line-height: 1.1; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin: 16px 4px 2px; }
+.pair { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; padding: 3px 0; } .pair > :last-child:not(:first-child) { color: var(--ink2); }
 button, select, input { font: inherit; color: inherit; }
-button { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
-button:hover { border-color: var(--ink2); } button[aria-pressed=true] { background: var(--ink); color: #131415; border-color: var(--ink); font-weight: 600; }
-button.main { background: var(--ink); color: #131415; border-color: var(--ink); font-weight: 600; }
-:focus-visible { outline: 2px solid var(--meas); outline-offset: 2px; }
-select { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; }
-input[type=range] { width: 100%; accent-color: var(--ink); margin: 8px 0; display: block; }
-.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button { background: var(--fillc); border: 0; border-radius: 8px; padding: 6px 14px; font-weight: 500; cursor: pointer; }
+button:active { opacity: .7; }
+button.main { background: var(--accent); color: #fff; }
+:focus-visible { outline: 3px solid var(--meas); outline-offset: 2px; }
+select { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+input[type=range] { width: 100%; accent-color: var(--meas); margin: 8px 0 12px; display: block; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .tim { display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums; }
-.tim:last-of-type { border-bottom: 0; } .tim input { accent-color: var(--ink); margin: 0; }
-label.check { display: flex; gap: 9px; align-items: center; margin-top: 10px; cursor: pointer; } label.check input { accent-color: var(--ink); }
-a { color: inherit; }
+.tim:last-of-type { border-bottom: 0; } .tim input { accent-color: var(--accent); margin: 0; }
+label.check { display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 9px; align-items: center; cursor: pointer; }
+label.check input { appearance: none; -webkit-appearance: none; flex: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: var(--fillc); position: relative; cursor: pointer; transition: background .2s; }
+label.check input::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .2s; }
+label.check input:checked { background: #34c759; } label.check input:checked::after { transform: translateX(16px); }
+a { color: var(--meas); }
 .tagsim { border: 1px solid var(--ink2); border-radius: 5px; padding: 0 6px; font-size: 13px; font-weight: 600; }
-@media (max-width: 820px) { #app { display: block; height: auto; } #stage { height: 86vh; } #panel { border-left: 0; border-top: 1px solid var(--line); } #views { left: 14px; top: 14px; } #scale { left: 14px; width: 160px; } #plot { padding: 10px 14px; } }
+@media (max-width: 820px) { #app { display: block; height: auto; } #stage { height: 86vh; } #panel { border-left: 0; border-top: 1px solid var(--line); } #views { top: 12px; } #views button { padding: 6px 9px; } #scale { left: 14px; width: 160px; } #plot { padding: 10px 14px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Inside the Mac app the controls are native: toolbar, inspector and a glass bar. */
 .embedded { --l: 0px; --r: 0px; --t: 0px; }
 .embedded #panel, .embedded #views { display: none; }
@@ -55,7 +65,7 @@ a { color: inherit; }
 <body>
 <div id="app">
   <div id="stage">
-    <div id="scene"><div id="views" role="group" aria-label="View"></div><div id="tags"></div><div id="probe" hidden></div>
+    <div id="scene"><div id="views" class="seg" role="group" aria-label="View"></div><div id="tags"></div><div id="probe" hidden></div>
       <div id="scale"><div id="ramp"></div><div><span id="lo"></span><span id="hi"></span></div></div></div>
     <div id="plot"><div class="legend" id="legend"></div><canvas id="chart" role="img" aria-label="Chip temperature over time"></canvas></div>
   </div>
@@ -109,72 +119,117 @@ for (let i = 0; i < 256; i++) { const f = i / 255, k = Math.max(1, STOPS.findInd
 $("ramp").style.background = `linear-gradient(90deg,${STOPS.map(s => `rgb(${s.slice(1)}) ${s[0] * 100}%`)})`;
 
 /* ---------- scene ---------- */
-THREE.ColorManagement.enabled = false;
-const scene = new THREE.Scene(), holder = $("scene");
+const scene = new THREE.Scene(), holder = $("scene"), night = matchMedia("(prefers-color-scheme: dark)");
 let gl;
-try { gl = new THREE.WebGLRenderer({ antialias: true }); }
+try { gl = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
 catch (e) { holder.append(el("p", { style: "padding:80px 20px" }, "This browser cannot show 3D graphics. The numbers on this page still work.")); throw e; }
-gl.outputColorSpace = THREE.LinearSRGBColorSpace;
-gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setClearColor(0x2b2e32);
+gl.toneMapping = THREE.ACESFilmicToneMapping;
+gl.setPixelRatio(clamp(devicePixelRatio, 1.5, 2)); gl.setClearColor(0, 0);
 holder.prepend(gl.domElement);
-const cam = new THREE.PerspectiveCamera(32, 1, .5, 400);
-{ // soft studio reflections, built in code
-  const s = new THREE.Scene(); s.background = new THREE.Color(0x4a4e54);
-  const card = (x, y, z, w, h, c) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
-  card(0, 10, 0, 14, 9, 0xffffff); card(-12, 4, 6, 5, 9, 0xaab4c0); card(12, 5, -4, 4, 10, 0xc9c2b8); card(0, -10, 0, 12, 12, 0x3a3d42);
-  const p = new THREE.PMREMGenerator(gl); scene.environment = p.fromScene(s, .05).texture; p.dispose();
+const cam = new THREE.PerspectiveCamera(32, 1, 1, 400), sharp = gl.capabilities.getMaxAnisotropy();
+{ // photo studio: a large soft box above, strip lights at the sides, all built in code
+  const s = new THREE.Scene(); s.background = new THREE.Color(.42, .43, .45);
+  const card = (x, y, z, w, h, v) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v * 1.02), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  card(0, 10, -3, 16, 10, 2.6); card(-12, 3, 5, 3, 12, 4); card(12, 4, -3, 3, 12, 3); card(0, 3, 13, 14, 2, 2.4); card(0, -10, 0, 14, 14, .5);
+  const p = new THREE.PMREMGenerator(gl); scene.environment = p.fromScene(s, .035).texture; p.dispose();
 }
-const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-10, 26, 16); scene.add(sun);
-const fill = new THREE.DirectionalLight(0xdfe6f0, 1.2); fill.position.set(6, -20, 8); scene.add(fill);
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(-10, 26, 16); scene.add(sun);
 const std = (color, rough = .5, metal = .55, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, transparent: true, ...extra });
+// Heat colours must match the scale on the page, so they skip lighting, tone mapping and colour conversion.
+const exact = m => { m.toneMapped = false; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace("#include <colorspace_fragment>", ""); }; return m; };
 const MAC = BOOT.mac, W = MAC.w / 10, D = MAC.d / 10, KX = W / 30.4, KZ = D / 21.6, wx = x => x / 10 - W / 2, wz = y => D / 2 - y / 10;   // mm to scene
-function plate(w, d, h, r, mat, hole) {      // rounded slab, bottom at y = 0
-  const round = (S, a, b, q) => { S.moveTo(-a + q, -b); S.lineTo(a - q, -b); S.absarc(a - q, -b + q, q, -Math.PI / 2, 0); S.lineTo(a, b - q); S.absarc(a - q, b - q, q, 0, Math.PI / 2); S.lineTo(-a + q, b); S.absarc(-a + q, b - q, q, Math.PI / 2, Math.PI); S.lineTo(-a, -b + q); S.absarc(-a + q, -b + q, q, Math.PI, 1.5 * Math.PI); return S; };
-  const s = round(new THREE.Shape(), w / 2, d / 2, r), bev = Math.min(.05, h / 3);
-  if (hole) s.holes.push(round(new THREE.Path(), hole[0] / 2, hole[1] / 2, hole[2]));
-  const g = new THREE.ExtrudeGeometry(s, { depth: h - 2 * bev, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 2, curveSegments: 10 });
-  g.rotateX(-Math.PI / 2); g.translate(0, bev, 0);
-  return new THREE.Mesh(g, mat);
+function slabGeo(w, d, h, r, { hole, bev = Math.min(.05, h / 3), low = bev, n = 16, seg = 5 } = {}) {   // rounded slab with smooth edges, bottom at y = 0
+  const pos = [], nor = [], idx = [], m = 4 * (n + 1), put = (x, y, z, a, b, c) => (pos.push(x, y, z), nor.push(a, b, c), pos.length / 3 - 1);
+  const outline = (a, b, q) => Array.from({ length: m }, (_, i) => { const c = Math.floor(i / (n + 1)), t = (c + i % (n + 1) / n) * Math.PI / 2; return [(c === 1 || c === 2 ? -1 : 1) * (a - q), (c > 1 ? -1 : 1) * (b - q), Math.cos(t), Math.sin(t), q]; });
+  const ring = (o, inset, y, ny, nh) => o.map(([x, z, c, s, q]) => put(x + c * (q - inset), y, z + s * (q - inset), c * nh, ny, s * nh));
+  const join = (a, b, flip) => a.forEach((p, i) => { const j = (i + 1) % m; flip ? idx.push(p, a[j], b[i], a[j], b[j], b[i]) : idx.push(p, b[i], a[j], a[j], b[i], b[j]); });
+  const out = outline(w / 2, d / 2, r), rings = [];
+  for (let j = 0; j <= seg; j++) { const a = (j / seg - 1) * Math.PI / 2; rings.push(ring(out, low * (1 - Math.cos(a)), low * (1 + Math.sin(a)), Math.sin(a), Math.cos(a))); }
+  for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI / 2; rings.push(ring(out, bev * (1 - Math.cos(a)), h - bev + bev * Math.sin(a), Math.sin(a), Math.cos(a))); }
+  rings.slice(1).forEach((b, i) => join(rings[i], b));
+  const top = ring(out, bev, h, 1, 0), bottom = ring(out, low, 0, -1, 0);
+  if (hole) { const o = outline(hole[0] / 2, hole[1] / 2, hole[2]); join(ring(o, 0, 0, 0, -1), ring(o, 0, h, 0, -1), true); join(top, ring(o, 0, h, 1, 0)); join(bottom, ring(o, 0, 0, -1, 0), true); }
+  else { const a = put(0, h, 0, 0, 1, 0), b = put(0, 0, 0, 0, -1, 0); for (let i = 0; i < m; i++) { const j = (i + 1) % m; idx.push(a, top[j], top[i], b, bottom[i], bottom[j]); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
+const plate = (w, d, h, r, mat, opt) => new THREE.Mesh(slabGeo(w, d, h, r, opt), mat);
+function merge(list) {
+  const pos = [], nor = [], idx = [];
+  for (const g of list) { const o = pos.length / 3; for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v); for (const v of g.index.array) idx.push(v + o); g.dispose(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+}
+function paper(w, h, pw, draw) {   // a flat, transparent print, facing up
+  const c = document.createElement("canvas"); c.width = pw; c.height = Math.round(pw * h / w); const x = c.getContext("2d"); x.scale(pw / w, pw / w); draw(x);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = sharp;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, depthWrite: false })); m.material.userData.alpha = true; m.rotation.x = -Math.PI / 2; return m;
+}
+const FONT = "-apple-system, 'SF Pro Text', Helvetica, Arial, sans-serif";
 const at = (m, x, y, z) => (m.position.set(x, y, z), m);
 
 // Parts that are drawn for orientation only. They are not in the heat model.
-const body = std(0x5b6066, .38, .7), black = std(0x24262a, .5, .25), board = std(0x2f3f39, .7, .1), cell = std(0x303338, .42, .25), silver = std(0xc6cad0, .35, .7), gold = std(0xd0a75a, .4, .7), keyMat = std(0x1b1d20, .7, .1);
-const rim = new THREE.Group(), guts = new THREE.Group(), deck = new THREE.Group(), lid = new THREE.Group();
-rim.add(plate(W + .36, D + .36, .5, 1.28, body, [W + .04, D + .04, 1.12]));
-for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) { const f = new THREE.Mesh(new THREE.CylinderGeometry(.62, .62, .1, 32), black); f.position.set(x, -.05, z); rim.add(f); }
+const body = std(0xd3d5d8, .36, .92), seam = std(0x6d7074, .5, .8), black = std(0x141416, .42, .1), dark = std(0x050506, .6, 0), board = std(0x17332f, .55, .1), cell = std(0x26272a, .5, .2), pouch = std(0x35363a, .38, .35), silver = std(0xd2d5da, .28, .95), gold = std(0xe0b15e, .3, .95), rubber = std(0x2a2a2d, .85, 0);
+const rim = new THREE.Group(), guts = new THREE.Group(), deck = new THREE.Group(), lid = new THREE.Group(), OW = W + .36, OD = D + .36;
+rim.add(at(plate(OW, OD, .256, 1.28, body, { hole: [W - .24, D - .24, 1.4], bev: .012, low: .13, n: 28 }), 0, -.008, 0));   // laps over the edge of the heat surface
+for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) rim.add(at(plate(1.3, 1.3, .12, .649, rubber, { bev: .02, low: .05 }), x, -.11, z));
 { // logic board along the hinge, batteries along the front, no fan
-  guts.add(at(plate(27.6, 8.4, .1, .5, board), 0, .1, -5.6));
-  const chip = (x, z, w, d, h, m) => guts.add(at(plate(w, d, h, .12, m), x, .2, z));
-  chip(.2, -4.6, 4.6, 3.6, .16, black); chip(-4.6, -5, 1.1, 1.7, .12, silver); chip(-6.1, -5, 1.1, 1.7, .12, silver);
-  chip(-10.3, -6.6, 4.4, 3.2, .14, black); chip(-10.3, -3.1, 3.2, 1.9, .12, black); chip(5.6, -7.2, 3.4, 2.2, .14, black); chip(10.2, -5.6, 4.6, 4.2, .14, black); chip(4.9, -3.6, 1.6, 1.6, .1, black);
-  const rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), bits = new THREE.InstancedMesh(new THREE.BoxGeometry(.26, .08, .14), std(0x8a7d68, .6, .3), 90), o = new THREE.Object3D();
-  for (let i = 0; i < 90; i++) { o.position.set(mix(-7.6, 7.6, rnd()), .24, rnd() < .5 ? mix(-9.4, -8.6, rnd()) : mix(-2.5, -1.8, rnd())); o.rotation.y = rnd() < .5 ? 0 : Math.PI / 2; o.updateMatrix(); bits.setMatrixAt(i, o.matrix); }
+  guts.add(at(plate(27.6, 8.4, .1, .5, board, { bev: .02 }), 0, .1, -5.6));
+  const chip = (x, z, w, d, h, m) => guts.add(at(plate(w, d, h, .12, m, { bev: .03, n: 6 }), x, .2, z));
+  chip(.2, -4.6, 5, 3.9, .07, black); chip(-.75, -4.6, 2.7, 2.9, .16, silver); chip(1.75, -5.5, 1.5, 1.6, .15, black); chip(1.75, -3.7, 1.5, 1.6, .15, black);
+  chip(-4.6, -5, 1.1, 1.7, .12, silver); chip(-6.1, -5, 1.1, 1.7, .12, silver);
+  chip(-10.3, -6.6, 4.4, 3.2, .14, silver); chip(-10.3, -3.1, 3.2, 1.9, .12, black); chip(5.6, -7.2, 3.4, 2.2, .14, black); chip(10.2, -5.6, 4.6, 4.2, .14, silver); chip(4.9, -3.6, 1.6, 1.6, .1, black); chip(7.1, -3.7, 1, 1, .1, black); chip(-7.4, -7.8, 1.3, 1, .1, black); chip(-4.6, -7.6, 2, 1.2, .1, black);
+  const rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), N = 420, bits = new THREE.InstancedMesh(new THREE.BoxGeometry(.2, .07, .1), std(0xffffff, .45, .4), N), o = new THREE.Object3D(), tint = [0xb99a6b, 0x2b2b2e, 0xc9ccd0].map(c => new THREE.Color(c));
+  const rows = [[-7.8, 7.6, -9.3], [-7.8, 3.6, -8.8], [-7.6, 7.6, -2], [-7.6, 7.6, -2.4], [3.3, 7.4, -5.2], [3.3, 7.4, -5.6], [-3.6, -2.6, -6.2], [-3.6, -2.6, -3.4], [-7.6, -4, -6.4], [-7.6, -4, -3.4]];
+  for (let i = 0; i < N; i++) { const r = rows[i % rows.length], turn = i % 3 === 0; o.position.set(mix(r[0], r[1], Math.round(rnd() * 44) / 44), .23, r[2]); o.rotation.y = turn ? Math.PI / 2 : 0; o.updateMatrix(); bits.setMatrixAt(i, o.matrix); bits.setColorAt(i, tint[i % 7 % 3]); }
   guts.add(bits);
-  for (const [x, z] of [[-13.2, -9.1], [-7.7, -9.1], [7.8, -9.1], [13.2, -9.1], [-13.2, -2], [-3.4, -2], [3.4, -2], [13.2, -2]]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .1, 20), gold); s.position.set(x, .25, z); guts.add(s); }
-  for (const s of [-1, 1]) { guts.add(at(plate(3.9, 8, .34, .35, cell), s * 2.25, 0, 3.8)); for (const z of [1.7, 5.9]) guts.add(at(plate(6.2, 3.9, .34, .35, cell), s * 7.9, 0, z)); guts.add(at(plate(1.7, 8, .34, .5, black), s * 12.9, 0, 3.8)); }
+  for (const [x, z] of [[-13.2, -9.1], [-7.9, -9.1], [7.95, -9.1], [13.2, -9.1], [-13.2, -2], [-3.4, -2.9], [3.1, -2.9], [13.2, -2]]) { guts.add(at(plate(.62, .62, .03, .309, gold, { bev: .01, n: 10, seg: 2 }), x, .195, z)); guts.add(at(plate(.38, .38, .1, .189, silver, { bev: .03, n: 10, seg: 3 }), x, .2, z)); }
+  const pack = (x, z, w, d) => { guts.add(at(plate(w, d, .3, .35, cell, { bev: .09 }), x, 0, z)); guts.add(at(plate(w - .5, d - .5, .05, .22, pouch, { bev: .03 }), x, .28, z)); };
+  for (const s of [-1, 1]) { pack(s * 2.25, 3.8, 3.9, 8); for (const z of [1.7, 5.9]) pack(s * 7.9, z, 6.2, 3.9); guts.add(at(plate(1.7, 8, .34, .5, black, { bev: .1 }), s * 12.9, 0, 3.8)); guts.add(at(plate(.7, 5.6, .03, .34, seam, { bev: .01 }), s * 12.9, .33, 3.8)); }
   guts.add(at(plate(1.1, 5.2, .05, .1, black), 0, .36, .6)); guts.add(at(plate(5.4, .8, .12, .15, silver), 0, 0, 9.1));
 }
 guts.scale.set(KX, 1, KZ);
-{ // keyboard deck, with speaker margins that grow with the case
-  deck.add(plate(W + .36, D + .36, .22, 1.28, body)); deck.add(at(plate(27.4, 10.8, .03, .4, keyMat), 0, .215, -3.4)); deck.add(at(plate(12.6 * KX, 7.9 * KZ, .03, .5, std(0x656b72, .32, .6)), 0, .215, 6.2 * KZ));
-  const w = 1.72, keys = [];
-  for (let r = 0; r < 6; r++) { const z = -7.9 + r * 1.8, off = [0, 0, .5, .8, 1.25, 0][r];
-    if (r === 5) { [[-12.6, 1], [-10.8, 1], [-9, 1], [-6.95, 1.25], [0, 6.1], [6.95, 1.25], [9, 1], [10.8, 1], [12.6, 1]].forEach(([x, k]) => keys.push([x, z, k])); continue; }
-    const left = -13.45, n = 14, first = 1 + off / 1.0;
-    let x = left; const widths = Array(n).fill(1); widths[0] = first; const extra = (26.9 - (widths.reduce((s, k) => s + k * w, 0) + (n - 1) * .18)) / w; widths[n - 1] += extra;
-    for (const k of widths) { if (k > .35) keys.push([x + k * w / 2, z, k]); x += k * w + .18; } }
-  const im = new THREE.InstancedMesh(plate(w, 1.56, .1, .2, keyMat).geometry, std(0x2e3135, .55, .15), keys.length), o = new THREE.Object3D();
-  keys.forEach(([x, z, k], i) => { o.position.set(x, .235, z); o.scale.set(k, 1, 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); deck.add(im);
+{ // unibody top: keyboard, trackpad and ports
+  const top = .22, U = 1.9, GAP = .3, VP = 1.86, KW = 14.5 * U - GAP, KH = 6 * VP - GAP, kz = -D / 2 + 1.55 + KH / 2, keys = [], marks = [];
+  deck.add(at(plate(OW, OD, .5, 1.28, body, { bev: .07, low: .012, n: 28 }), 0, top - .5, 0));
+  deck.add(at(plate(KW + .34, KH + .34, .012, .36, dark, { bev: .004 }), 0, top - .006, kz));
+  const F = n => Array.from({ length: n }, (_, i) => ["F" + (i + 1), 1]), one = s => [...s].map(c => [c, 1]);
+  const rows = [[["esc", 1.5], ...F(12), ["id", 1]], [["~\n`", 1], ..."!1 @2 #3 $4 %5 ^6 &7 *8 (9 )0 _- +=".split(" ").map(c => [c[0] + "\n" + c[1], 1]), ["delete", 1.5, 1]], [["tab", 1.5], ...one("QWERTYUIOP"), ["{\n[", 1], ["}\n]", 1], ["|\n\\", 1]],
+    [["caps lock", 1.75], ...one("ASDFGHJKL"), [":\n;", 1], ["\"\n'", 1], ["return", 1.75, 1]], [["shift", 2.25], ...one("ZXCVBNM"), ["<\n,", 1], [">\n.", 1], ["?\n/", 1], ["shift", 2.25, 1]], [["fn", 1], ["⌃\ncontrol", 1], ["⌥\noption", 1], ["⌘\ncommand", 1.25], ["", 5], ["⌘\ncommand", 1.25], ["⌥\noption", 1], ["left", 1], ["updown", 1], ["right", 1]]];
+  const key = (x, z, w, d) => { const g = slabGeo(w, d, .085, .2, { bev: .03, low: .004, n: 5, seg: 2 }); g.translate(x, top + .004, z); keys.push(g); };
+  rows.forEach((row, r) => { let u = 0; for (const [name, k, right] of row) { const w = k * U - GAP, d = VP - GAP, x0 = u * U, z0 = r * VP, x = x0 + w / 2 - KW / 2, z = z0 + d / 2 - KH / 2 + kz; u += k;
+    if (name === "left" || name === "right") key(x, z + d / 4 + .02, w, d / 2 - .04); else if (name === "updown") { key(x, z - d / 4 - .02, w, d / 2 - .04); key(x, z + d / 4 + .02, w, d / 2 - .04); } else key(x, z, w, d);
+    marks.push([name, x0, z0, w, d, right]); } });
+  deck.add(new THREE.Mesh(merge(keys), std(0x0b0b0c, .62, 0)));
+  deck.add(at(paper(KW, KH, 4096, c => { c.fillStyle = c.strokeStyle = "#f2f2f4"; c.textBaseline = "middle"; const text = (s, x, y, size, align = "center") => { c.font = `500 ${size}px ${FONT}`; c.textAlign = align; c.fillText(s, x, y); };
+    const tri = (x, y, a) => { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(.17, 0); c.lineTo(-.11, .15); c.lineTo(-.11, -.15); c.fill(); c.restore(); };
+    for (const [s, x, y, w, d, right] of marks) { const cx = x + w / 2, cy = y + d / 2, two = s.split("\n");
+      if (s === "id") { c.lineWidth = .035; c.strokeStyle = "#6e6e73"; c.beginPath(); c.arc(cx, cy, .52, 0, 7); c.stroke(); }
+      else if (s === "left") tri(cx, y + d * .76, Math.PI); else if (s === "right") tri(cx, y + d * .76, 0); else if (s === "updown") { tri(cx, y + d * .24, -Math.PI / 2); tri(cx, y + d * .76, Math.PI / 2); }
+      else if (/^F\d/.test(s)) text(s, cx, cy, .36); else if (two[1]?.length > 1) { text(two[0], x + w - .32, y + .42, .46); text(two[1], cx, y + d - .36, .29); }
+      else if (two.length === 2) { text(two[0], cx, y + d * .3, .5); text(two[1], cx, y + d * .7, .5); } else if (s.length === 1) text(s, cx, cy, .72); else if (s) text(s, right ? x + w - .2 : x + .2, y + d - .36, .34, right ? "right" : "left"); } }), 0, top + .096, kz));
+  const z1 = kz + KH / 2 + .45, z2 = D / 2 - .45, pw = 13 * KX, pd = z2 - z1;
+  deck.add(at(plate(pw + .07, pd + .07, .008, .5, seam, { bev: .003 }), 0, top - .003, (z1 + z2) / 2)); deck.add(at(plate(pw, pd, .016, .47, std(0xdcdee1, .3, .8), { bev: .006 }), 0, top - .003, (z1 + z2) / 2));
+  deck.add(at(plate(5.2, .34, .012, .16, seam, { bev: .004 }), 0, top - .068, D / 2 + .035));   // finger notch
+  const port = (side, z, len, hgt, m = dark, out = .004) => { const p = plate(hgt, len, .02, hgt / 2 * .98, m, { bev: .003 }); p.rotation.z = -side * Math.PI / 2; deck.add(at(p, side * (OW / 2 - .02 + out), -.03, z)); };
+  port(-1, -D / 2 + 2.3, 1.75, .3); port(-1, -D / 2 + 2.3, 1.2, .1, gold, .008); for (const z of [4.6, 6.2]) { port(-1, -D / 2 + z, .9, .27); port(-1, -D / 2 + z, .62, .07, seam, .008); } port(1, -D / 2 + 2.3, .35, .345);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, W * .8, 32), black); bar.rotation.z = Math.PI / 2; deck.add(at(bar, 0, .2, -D / 2 + .04));
 }
-const screen = document.createElement("canvas"); screen.width = 1024; screen.height = 640;
-const screenTex = new THREE.CanvasTexture(screen); screenTex.anisotropy = 8;
+const SW = W - 1, SH = SW / 1.545, screen = document.createElement("canvas"); screen.width = 1280; screen.height = Math.round(1280 / 1.545);
+const screenTex = new THREE.CanvasTexture(screen); screenTex.anisotropy = sharp;   // WebKit is slow at converting or flipping a canvas, so this one needs neither
+screenTex.flipY = false;
 { // lid, hinged at the back edge of the deck
-  const slab = new THREE.Group(); slab.add(plate(W + .36, D + .36, .3, 1.28, body)); slab.add(at(plate(W - .5, D - .5, .03, .9, black), 0, -.02, 0));
-  const g = new THREE.PlaneGeometry(W - 1.6, D - 3.6), face = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: screenTex, transparent: true }));
-  face.rotation.x = Math.PI / 2; face.rotation.z = Math.PI; face.scale.x = -1; face.scale.y = -1; face.position.set(0, -.045, 0); face.material.side = THREE.DoubleSide; slab.add(face);
+  const slab = new THREE.Group(); slab.add(plate(OW, OD, .3, 1.28, body, { bev: .1, low: .04, n: 28 })); slab.add(at(plate(OW - .16, OD - .16, .03, 1.2, std(0x030304, .16, 0), { bev: .008, n: 28 }), 0, -.012, 0));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), exact(new THREE.MeshBasicMaterial({ map: screenTex, transparent: true }))); face.material.userData.alpha = true;
+  for (let u = face.geometry.attributes.uv, i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i));
+  face.rotation.x = Math.PI / 2; face.position.set(0, -.022, D / 2 - .5 - SH / 2); slab.add(face);
   slab.position.z = D / 2; lid.add(slab); lid.position.set(0, .26, -D / 2); deck.add(lid);
 }
+// Soft contact shadow, worked out as a blurred rectangle.
+const shade = (() => {
+  const n = 160, w = W * 1.9, d = D * 1.9, c = document.createElement("canvas"); c.width = c.height = n; const x = c.getContext("2d"), im = x.createImageData(n, n), soft = v => 1 / (1 + Math.exp(-1.7 * v)), edge = (v, a, s) => soft((v + a) / s) * soft((a - v) / s);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = (i / (n - 1) - .5) * w, v = (j / (n - 1) - .5) * d, fade = clamp((1 - Math.max(Math.abs(u) / w, Math.abs(v) / d) * 2) * 5, 0, 1); im.data[(j * n + i) * 4 + 3] = 255 * fade * (.5 * edge(u, W / 2 - .2, .5) * edge(v, D / 2 - .2, .5) + .5 * edge(u, W / 2 - 1, 2.6) * edge(v, D / 2 - .6, 2.6)); }
+  x.putImageData(im, 0, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = -1; return m;
+})();
+scene.add(shade);
 scene.add(rim, guts, deck);
 
 /* ---------- simulated layers: every coloured surface comes from the solver ---------- */
@@ -201,7 +256,7 @@ function buildLayers(model) {
       for (let i = 0; i < w; i++) { quad(node(i, jc, k), node(i + 1, jc, k), node(i + 1, jc, k + 1), node(i, jc, k + 1)); quad(node(i, d, k), node(i, d, k + 1), node(i + 1, d, k + 1), node(i + 1, d, k)); }
       for (let j = jc; j < d; j++) { quad(node(0, j, k), node(0, j, k + 1), node(0, j + 1, k + 1), node(0, j + 1, k)); quad(node(w, j, k), node(w, j + 1, k), node(w, j + 1, k + 1), node(w, j, k + 1)); } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(g, exact(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     m.userData = { li, src, temp: new Float32Array(src.length) }; scene.add(m);
     if (cut || li) { const x0 = wx(L.x[0]), x1 = wx(L.x[1]), z0 = wz(L.y[1]), z1 = wz(cut ? model.y[j0 + jc] : L.y[0]), b = new THREE.BoxGeometry(x1 - x0, 1, z1 - z0); b.translate((x0 + x1) / 2, .5, (z0 + z1) / 2);
       if (!(cut && li === 0)) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(b), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: cut ? .75 : .3 })));
@@ -240,7 +295,8 @@ function setView(key, jump) {
 for (const [k, v] of Object.entries(VIEWS)) $("views").append(el("button", { "data-v": k, on: { click: () => setView(k) } }, v.name));
 const allMats = g => { const s = new Set(); g.traverse(o => o.material && s.add(o.material)); return [...s]; };
 // deck and guts fade separately, so they need their own copies of shared materials
-for (const g of [guts, deck]) { const own = new Map(); g.traverse(o => { if (!o.material) return; if (!own.has(o.material)) own.set(o.material, o.material.clone()); o.material = own.get(o.material); }); }
+for (const g of [guts, deck]) { const own = new Map(); g.traverse(o => { if (!o.material) return; if (!own.has(o.material)) { const c = o.material.clone(); c.onBeforeCompile = o.material.onBeforeCompile; own.set(o.material, c); } o.material = own.get(o.material); }); }
+{ let n = 1; lid.traverse(o => o.renderOrder = n++); for (const o of deck.children) if (o !== lid) o.renderOrder = n++; }   // while fading, draw back to front
 const deckMats = allMats(deck), gutMats = allMats(guts);
 function pose(dt) {
   const f = calm ? 1 : 1 - Math.exp(-dt * 4.2);
@@ -250,9 +306,9 @@ function pose(dt) {
   orbit.look = orbit.look.map((v, i) => mix(v, view.look[i], f));
   heat.forEach((m, i) => { m.visible = !view.cut; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
   heatCut.forEach((m, i) => { m.visible = !!view.cut; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
-  rim.visible = !view.cut; rim.position.y = now.y[0];
+  rim.visible = shade.visible = !view.cut; rim.position.y = now.y[0]; rim.scale.y = now.h[0] / .24; shade.position.y = now.y[0] - .13;
   guts.position.y = now.guts; deck.position.y = now.deck; lid.rotation.x = -now.open;
-  for (const [g, mats, o] of [[deck, deckMats, now.solid], [guts, gutMats, now.inside]]) { g.visible = o > .02; for (const m of mats) { m.opacity = o; m.transparent = o < .99; m.depthWrite = o > .5; } }
+  for (const [g, mats, o] of [[deck, deckMats, now.solid], [guts, gutMats, now.inside]]) { g.visible = o > .02; for (const m of mats) { m.opacity = o; m.transparent = m.userData.alpha || o < .99; m.depthWrite = o > .5 && !m.userData.alpha; } }
   const s = Math.sin(orbit.ph); cam.position.set(orbit.look[0] + orbit.r * s * Math.sin(orbit.th), orbit.look[1] + orbit.r * Math.cos(orbit.ph), orbit.look[2] + orbit.r * s * Math.cos(orbit.th)); cam.lookAt(...orbit.look);
 }
 { // drag to turn, wheel or pinch to zoom, hover to read a temperature
@@ -287,12 +343,12 @@ function placeTags() {
     const y = i < 4 ? now.y[i] + now.h[i] / 2 : now.guts + .2; v3.set(view.cut ? [7.4, 6.4, .7, .7][i] : half[i], y, view.cut ? z : zs[i]).project(cam);
     n.firstChild.textContent = i < 4 ? layerName(i) : "Logic board and batteries";
     let s = "Not in the heat model"; if (i < 4) { let lo = Infinity, hi = -Infinity; for (let k = geo.start[i]; k < geo.start[i + 1]; k++) { lo = Math.min(lo, rise[k]); hi = Math.max(hi, rise[k]); } lo += state.room; hi += state.room; s = hi - lo < .15 ? `${num(hi)} °C` : `${num(lo)} to ${num(hi)} °C`; }
-    n.lastChild.textContent = s; return { n, x: (v3.x + 1) / 2 * w + 10, y: (1 - v3.y) / 2 * h - 17 }; }).filter(Boolean).sort((a, b) => a.y - b.y);
-  spots.forEach((s, i) => { if (i) s.y = Math.max(s.y, spots[i - 1].y + 38); s.x = clamp(s.x, inset.l + 6, w - inset.r - s.n.offsetWidth - 6); s.n.style.transform = `translate(${s.x}px,${s.y}px)`; });
+    n.lastChild.textContent = s; return { n, x: (v3.x + 1) / 2 * w + 10, y: (1 - v3.y) / 2 * h - 21 }; }).filter(Boolean).sort((a, b) => a.y - b.y);
+  spots.forEach((s, i) => { if (i) s.y = Math.max(s.y, spots[i - 1].y + 48); s.x = clamp(s.x, inset.l + 6, w - inset.r - s.n.offsetWidth - 6); s.n.style.transform = `translate(${s.x}px,${s.y}px)`; });
 }
 
 /* ---------- heat path: dots per watt, following the route heat takes ---------- */
-const DOTS = 160, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff3d0 }), DOTS), seeds = Array.from({ length: DOTS }, (_, i) => ({ p: i / DOTS, a: Math.random() * 6.283, d: Math.sqrt(Math.random()), x: Math.random() - .5, z: Math.random() - .5 })), dotObj = new THREE.Object3D();
+const DOTS = 160, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), DOTS), seeds = Array.from({ length: DOTS }, (_, i) => ({ p: i / DOTS, a: Math.random() * 6.283, d: Math.sqrt(Math.random()), x: Math.random() - .5, z: Math.random() - .5 })), dotObj = new THREE.Object3D();
 dots.frustumCulled = false; scene.add(dots);
 let flowClock = 0;
 function flow(dt) {
@@ -358,12 +414,12 @@ async function pick(value) {
   drawPanel();
 }
 function drawPanel() {
-  const s = state, seg = (items, cur, f) => el("div", { className: "row" }, items.map(([v, n]) => el("button", { "aria-pressed": String(v === cur), on: { click: () => { f(v); drawPanel(); } } }, n)));
+  const s = state, seg = (items, cur, f) => el("div", { className: "seg" }, items.map(([v, n]) => el("button", { "aria-pressed": String(v === cur), on: { click: () => { f(v); drawPanel(); } } }, n)));
   const options = [["sandbox", "Try it yourself"], ...(BOOT.live ? [["live", "Live test"]] : []), ...s.runs.map(r => [String(r.id), runTitle(r)])];
   const src = el("select", { "aria-label": "Source", on: { change: e => pick(e.target.value) } }, options.map(([v, n]) => el("option", { value: v }, n))); src.value = s.mode === "replay" ? String(s.loaded.id) : s.mode;
   R.die = el("div", { className: "big" }); R.meas = el("div"); R.case = el("span"); R.pw = el("span"); R.time = el("span"); R.busy = el("p", { className: "small muted", style: "margin-top:8px", hidden: true }, "Building the model for this test. This takes a few seconds."); R.err = el("span");
   const kids = [el("h1", {}, "3D thermal twin"), el("p", { className: "small muted" }, `${MAC.size}-inch MacBook Air, no fan, simplified. `, BOOT.token && !BOOT.embedded && el("a", { href: "/" }, "Back to tests")), el("div", { style: "margin-top:14px" }, src), R.busy,
-    R.die, el("p", { className: "small muted" }, "Simulated chip temperature"), el("div", { style: "margin-top:12px" }, s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Measured chip"), R.meas), s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Simulated minus measured"), R.err),
+    R.die, el("p", { className: "small muted" }, "Simulated chip temperature"), el("div", { className: "block" }, s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Measured chip"), R.meas), s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Simulated minus measured"), R.err),
       el("div", { className: "pair" }, el("span", {}, "Case, hottest point"), R.case), el("div", { className: "pair" }, el("span", {}, "Chip power"), R.pw), el("div", { className: "pair" }, el("span", {}, "Time"), R.time))];
   if (s.mode === "sandbox") {
     const out = el("span", {}, `${s.power} W`), sl = el("input", { type: "range", min: 1, max: 25, step: 1, value: s.power, "aria-label": "Load power in watts", on: { input: e => { s.power = +e.target.value; out.textContent = `${s.power} W`; } } });
@@ -394,20 +450,36 @@ function readouts() {
 }
 
 /* ---------- chart and the laptop's own screen ---------- */
+let ui = {};
+function theme() {
+  const c = getComputedStyle(document.documentElement), v = n => c.getPropertyValue(n).trim(); ui = { grid: v("--grid"), text: v("--ink2"), ink: v("--ink"), sim: v("--sim"), meas: v("--meas") };
+  dots.material.color.set(night.matches ? 0xfff3d0 : 0xff9f0a); shade.material.opacity = night.matches ? .85 : .38; gl.toneMappingExposure = night.matches ? .82 : 1;
+}
+theme(); night.addEventListener("change", theme);
+const LCD = { grid: "rgba(255,255,255,.14)", text: "#b8b8c0", ink: "#ffffff", sim: "#ff7a33", meas: "#409cff" };
 function plot(ctx, w, h, big) {
+  const k0 = big ? LCD : ui;
   const s = state, rows = s.mode === "replay" ? null : s.hist, t = rows ? rows.map(r => r[0]) : s.run.t, sim = rows ? rows.map(r => r[1]) : s.run.sim[s.tim], meas = rows ? rows.map(r => r[2]) : s.run.die;
   if (t.length < 2) return;
   const all = [...sim, ...meas.filter(v => v != null)]; let lo = Infinity, hi = -Infinity; for (const v of all) { if (v < lo) lo = v; if (v > hi) hi = v; } lo = Math.floor(lo / 10) * 10; hi = Math.max(lo + 20, Math.ceil(hi / 10) * 10);
   const f = big ? 26 : 12, L = big ? 62 : 32, B = big ? 40 : 20, t0 = t[0], t1 = t[t.length - 1], X = v => L + (v - t0) / (t1 - t0) * (w - L - 8), Y = v => 8 + (hi - v) / (hi - lo) * (h - B - 8);
   ctx.font = `${f}px -apple-system, Helvetica, Arial, sans-serif`; ctx.lineWidth = 1; const stepY = hi - lo > 40 ? 20 : 10;
-  for (let v = lo; v <= hi; v += stepY) { ctx.strokeStyle = "#2b2d30"; ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(w - 8, Y(v)); ctx.stroke(); ctx.fillStyle = "#a8a9ab"; ctx.textAlign = "right"; ctx.fillText(v, L - 8, Y(v) + f / 3); }
+  for (let v = lo; v <= hi; v += stepY) { ctx.strokeStyle = k0.grid; ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(w - 8, Y(v)); ctx.stroke(); ctx.fillStyle = k0.text; ctx.textAlign = "right"; ctx.fillText(v, L - 8, Y(v) + f / 3); }
   ctx.textAlign = "left"; ctx.fillText(clock(t0), L, h - 3); ctx.textAlign = "right"; ctx.fillText(clock(t1), w - 8, h - 3);
   const line = (v, c, o) => { ctx.strokeStyle = c; ctx.globalAlpha = o; ctx.lineWidth = big ? 5 : 2; ctx.lineJoin = "round"; ctx.beginPath(); let pen = false; const k = Math.max(1, Math.floor(t.length / 900)); for (let i = 0; i < t.length; i += k) { if (v[i] == null) { pen = false; continue; } pen ? ctx.lineTo(X(t[i]), Y(v[i])) : ctx.moveTo(X(t[i]), Y(v[i])); pen = true; } ctx.stroke(); ctx.globalAlpha = 1; };
-  line(meas, "#338ced", 1); line(sim, "#e76624", 1);
-  if (!rows) { ctx.strokeStyle = "#efefef"; ctx.lineWidth = big ? 3 : 1; ctx.beginPath(); ctx.moveTo(X(s.t), 8); ctx.lineTo(X(s.t), h - B); ctx.stroke(); }
+  line(meas, k0.meas, 1); line(sim, k0.sim, 1);
+  if (!rows) { ctx.strokeStyle = k0.ink; ctx.lineWidth = big ? 3 : 1; ctx.beginPath(); ctx.moveTo(X(s.t), 8); ctx.lineTo(X(s.t), h - B); ctx.stroke(); }
 }
 function drawChart() { const c = $("chart"), q = Math.min(devicePixelRatio, 2), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * q) || c.height !== Math.round(h * q)) { c.width = Math.round(w * q); c.height = Math.round(h * q); } const x = c.getContext("2d"); x.setTransform(q, 0, 0, q, 0, 0); x.clearRect(0, 0, w, h); plot(x, w, h, false); }
-function drawScreen(die) { const x = screen.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 640); g.addColorStop(0, "#22252b"); g.addColorStop(1, "#15171a"); x.fillStyle = g; x.fillRect(0, 0, 1024, 640); x.fillStyle = "#efefef"; x.textAlign = "left"; x.font = "600 120px -apple-system, Helvetica, Arial, sans-serif"; x.fillText(`${num(die)} °C`, 56, 160); x.font = "34px -apple-system, Helvetica, Arial, sans-serif"; x.fillStyle = "#a8a9ab"; x.fillText(`Chip, ${num(state.watts)} W`, 60, 214); x.save(); x.translate(40, 260); plot(x, 944, 340, true); x.restore(); screenTex.needsUpdate = true; }
+function drawScreen(die) {
+  const x = screen.getContext("2d", { alpha: false }), H = 1024 / 1.545, r = 14; x.setTransform(1.25, 0, 0, 1.25, 0, 0); x.fillStyle = "#050506"; x.fillRect(0, 0, 1024, H);
+  x.save(); x.beginPath(); x.moveTo(r, 0); x.arcTo(1024, 0, 1024, H, r); x.arcTo(1024, H, 0, H, r); x.arcTo(0, H, 0, 0, r); x.arcTo(0, 0, 1024, 0, r); x.clip();
+  const g = x.createLinearGradient(0, 0, 1024, H); g.addColorStop(0, "#1b2440"); g.addColorStop(.55, "#12131f"); g.addColorStop(1, "#2a1626"); x.fillStyle = g; x.fillRect(0, 0, 1024, H);
+  x.fillStyle = "#000"; x.beginPath(); x.moveTo(446, 0); x.lineTo(578, 0); x.lineTo(578, 15); x.arcTo(578, 23, 570, 23, 8); x.lineTo(454, 23); x.arcTo(446, 23, 446, 15, 8); x.fill();   // camera notch
+  x.fillStyle = "#fff"; x.textAlign = "left"; x.font = `600 14px ${FONT}`; x.fillText("Thermal Checkup", 22, 17);
+  x.font = `600 112px ${FONT}`; x.fillText(`${num(die)} °C`, 54, 164); x.font = `32px ${FONT}`; x.fillStyle = LCD.text; x.fillText(`Chip, ${num(state.watts)} W`, 60, 214);
+  x.translate(40, 262); plot(x, 944, 360, true); x.restore(); screenTex.needsUpdate = true;
+}
 
 /* ---------- main loop ---------- */
 const inset = { l: 0, r: 0, t: 0 };   // parts of the page that sit under glass
@@ -415,7 +487,7 @@ function size() {
   const w = holder.clientWidth, h = holder.clientHeight; if (!w || !h) return;
   gl.setSize(w, h); cam.aspect = w / h; cam.setViewOffset(w, h, (inset.r - inset.l) / 2, -inset.t / 2, w, h); cam.updateProjectionMatrix();
 }
-let last = 0, slow = 0;
+let last = 0, slow = 0, lcd = -1e9;
 function frame(ms) {
   const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms;
   if (state.model && state.a) {
@@ -423,7 +495,7 @@ function frame(ms) {
     let top = state.top; if (state.mode === "sandbox") top = state.room + chipRise(state.model.tims.paste, settled(state.model.tims.paste, Math.max(4, state.power), state.other)); else if (state.mode === "replay") top = Math.max(...TIMS.map(k => state.run.peak?.[k + state.which] ?? 0)) || (top = Math.max(...state.run.sim.paste), (state.run.peak ??= {})["paste" + state.which] = top); else top = Math.max(state.room + 30, ...state.hist.slice(-1).map(r => r[1]), state.liveTop || 0), state.liveTop = top;
     state.top = mix(state.top, top, calm ? 1 : .08);
     pose(dt); paint(state.room, state.room, state.top); flow(dt);
-    if (ms - slow > 120) { slow = ms; const die = readouts(); drawChart(); if (now.solid > .1) drawScreen(die); $("lo").textContent = `${num(state.room, 0)} °C`; $("hi").textContent = `${num(state.top, 0)} °C`; probe(); if (BOOT.embedded) publish(die); }
+    if (ms - slow > 120) { slow = ms; const die = readouts(); drawChart(); if (now.solid > .1 && ms - lcd > 480) { lcd = ms; drawScreen(die); } $("lo").textContent = `${num(state.room, 0)} °C`; $("hi").textContent = `${num(state.top, 0)} °C`; probe(); if (BOOT.embedded) publish(die); }
     placeTags(); gl.render(scene, cam);
   }
   requestAnimationFrame(frame);
