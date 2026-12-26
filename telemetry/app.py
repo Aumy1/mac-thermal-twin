@@ -15,8 +15,10 @@ from typing import Callable, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
 from thermal.stack import mac
-from thermal.twin3d import EngineError, gap_stack, view_model
+from thermal.fit import FitError
+from thermal.twin3d import EngineError, calibrate, gap_stack, view_model
 
+from .battery import BatteryTracker
 from .checkup import build_report, compare, twin_run
 from .control import PROFILES
 from .runner import BIN, ROOT, Config, Load, LineSource, TelemetryError, run_test
@@ -105,6 +107,7 @@ class Session:
                  recorder: Callable[..., int] = run_test, config: type = Config) -> None:
         self.config = config
         self.monitor = Monitor()
+        self.battery = BatteryTracker(lambda: Store(self.db), self.running)
         self.db, self.machine, self.demo, self.recorder = db, machine, demo, recorder
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
@@ -114,7 +117,7 @@ class Session:
         self.reports: Dict[int, dict] = {}
         self.report_lock = threading.Lock()
         self.twins: Dict[int, dict] = {}
-        self.twin_lock = threading.Lock()
+        self.twin_lock, self.live_lock = threading.Lock(), threading.Lock()
 
     def running(self) -> bool:
         return self.thread is not None and self.thread.is_alive()
@@ -197,29 +200,72 @@ class Session:
             return self.reports[run_id]
 
 
-    def _textbook_models(self) -> dict:
+    def _kept(self, file: str, about: str, build: Callable[[], dict]) -> dict:
         """Solving takes several seconds of full CPU, which would disturb a test. Solve once, keep it."""
-        key = hashlib.sha256(repr(mac()).encode())
+        key = hashlib.sha256((repr(mac()) + about).encode())
         for name in ("thermal/twin3d.py", "thermal/stack.py", "native/heat3d.cpp", "bin/heat3d"):
             path = ROOT / name
             key.update(path.read_bytes() if path.exists() else b"")
-        cache = self.db.parent / "models.json"
+        cache = self.db.parent / file
         try:
             saved = json.loads(cache.read_text())
             if saved["key"] == key.hexdigest():
                 return saved["models"]
         except (OSError, ValueError, KeyError, TypeError):
             pass
-        models = {"assumed": view_model(), "gap": view_model(stack=gap_stack())}
+        models = build()
         part = cache.with_suffix(".part")
         part.write_text(json.dumps({"key": key.hexdigest(), "models": models}))
         part.replace(cache)
         return models
 
+    def _textbook_models(self) -> dict:
+        return self._kept("models.json", "", lambda: {"assumed": view_model(), "gap": view_model(stack=gap_stack())})
+
+    def live_model(self) -> dict:
+        """The model tuned to this Mac by its newest long test, for the live 3D view. Without one, "fitted" is None."""
+        runs = [r for r in self.runs() if r["status"] == "complete" and not r["simulated"]]
+
+        def build() -> dict:
+            store = Store(self.db)
+            try:
+                for r in sorted(runs, key=lambda r: -r["id"]):
+                    try:
+                        fit = build_report(store, r["id"], materials=False)["fit"]
+                    except (LookupError, FitError):
+                        continue
+                    cal = calibrate(fit)
+                    if cal:
+                        return {"fitted": view_model(cal), "room": fit["ambient"], "label": r["label"], "id": r["id"]}
+            finally:
+                store.close()
+            return {"fitted": None}
+        with self.live_lock:
+            return self._kept("live_model.json", repr([(r["id"], r["started_utc"], r["n"]) for r in runs]), build)
+
+    def battery_report(self) -> dict:
+        if self.demo:
+            return {"present": False}
+        threading.Thread(target=self.refresh_battery, args=(600,), daemon=True).start()
+        return self.battery.report()
+
+    def refresh_battery(self, every_s: float = 0) -> None:
+        try:
+            self.battery.refresh(every_s)
+        except Exception:
+            log.exception("could not read the battery history")
+
+    def track_battery(self) -> None:
+        """While the app is open, save the battery history a few times a day."""
+        while True:
+            self.refresh_battery()
+            time.sleep(6 * 3600)
+
     def warm_up(self) -> None:
         """Prepare the 3D view when the app opens, not in the middle of a test."""
         try:
             self.twin(0)
+            self.live_model()
         except Exception:
             log.exception("could not prepare the 3D models")
 
@@ -288,7 +334,8 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
                 if not self._allowed(False):
                     return self._json({"error": "forbidden"}, 403)
                 embedded = "embedded" in parse_qs(url.query, keep_blank_values=True)
-                boot = {"token": token, "embedded": embedded, "live": session.running(), "runs": session.runs()}
+                boot = {"token": token, "embedded": embedded, "live": session.running(), "now": not session.demo,
+                        "runs": session.runs()}
                 return self._send(200, twin_page(boot).encode(), "text/html; charset=utf-8")
             if not self._allowed(True):
                 return self._json({"error": "forbidden"}, 403)
@@ -296,11 +343,15 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
                 if method == "GET" and parts[:2] == ["api", "status"] and len(parts) == 3:
                     return self._json(session.status(int(parts[2])))
                 if method == "GET" and parts == ["api", "now"]:
-                    return self._json(session.monitor.read())
+                    return self._json({**session.monitor.read(), "testing": session.running()})
+                if method == "GET" and parts == ["api", "battery"]:
+                    return self._json(session.battery_report())
                 if method == "GET" and parts == ["api", "runs"]:
                     return self._json(session.runs())
                 if method == "GET" and parts[:2] == ["api", "run"] and len(parts) == 3:
                     return self._json(session.report(int(parts[2])))
+                if method == "GET" and parts == ["api", "live_model"]:
+                    return self._json(session.live_model())
                 if method == "GET" and parts[:2] == ["api", "twin"] and len(parts) == 3:
                     return self._json(session.twin(int(parts[2])))
                 if method == "GET" and parts[:2] == ["api", "file"] and len(parts) == 3:

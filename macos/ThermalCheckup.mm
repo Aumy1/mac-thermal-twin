@@ -6,7 +6,7 @@
 
 static const CGFloat PanelWidth = 276;
 
-typedef NS_ENUM(NSInteger, Kind) { KindHeader, KindNow, KindTwin, KindCompare, KindLive, KindRun };
+typedef NS_ENUM(NSInteger, Kind) { KindHeader, KindNow, KindTwin, KindCompare, KindBattery, KindLive, KindRun };
 
 @interface Row : NSObject
 @property Kind kind;
@@ -78,7 +78,7 @@ static NSView *GlassView(NSView *content, CGFloat radius) {
 
 @implementation Inspector {
     NSPopUpButton *_source, *_contact, *_model;
-    NSTextField *_die, *_measured, *_difference, *_case, *_watts, *_power, *_note;
+    NSTextField *_wattsName, *_die, *_measured, *_difference, *_case, *_watts, *_power, *_note;
     NSSlider *_slider;
     NSButton *_load;
     NSSwitch *_flow;
@@ -114,7 +114,9 @@ static NSView *Pair(NSString *name, NSTextField *value) {
     _die.font = [NSFont monospacedDigitSystemFontOfSize:34 weight:NSFontWeightSemibold];
     _measured = Value(); _difference = Value(); _case = Value(); _watts = Value(); _power = Value();
     _measuredRows = Column(@[Pair(@"Measured Chip", _measured), Pair(@"Difference", _difference)], 6);
-    NSView *numbers = Column(@[_measuredRows, Pair(@"Case, Hottest Point", _case), Pair(@"Chip Power", _watts)], 6);
+    NSStackView *watts = (NSStackView *)Pair(@"Chip Power", _watts);
+    _wattsName = watts.arrangedSubviews.firstObject;
+    NSView *numbers = Column(@[_measuredRows, Pair(@"Case, Hottest Point", _case), watts], 6);
 
     _slider = [NSSlider sliderWithValue:10 minValue:1 maxValue:25 target:self action:@selector(powerChanged:)];
     _slider.accessibilityLabel = @"Load power in watts";
@@ -180,7 +182,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
 - (void)update:(NSDictionary *)s {
     (void)self.view;
     NSString *mode = s[@"mode"];
-    BOOL sandbox = [mode isEqual:@"sandbox"], replay = [mode isEqual:@"replay"];
+    BOOL sandbox = [mode isEqual:@"sandbox"], replay = [mode isEqual:@"replay"], now = [mode isEqual:@"now"];
     NSMutableArray *keys = [NSMutableArray array], *names = [NSMutableArray array];
     for (NSArray *pair in s[@"sources"]) { [keys addObject:pair.firstObject]; [names addObject:pair.lastObject]; }
     if (![keys isEqual:_sourceKeys]) {
@@ -191,7 +193,8 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     NSUInteger at = [keys indexOfObject:s[@"source"]];
     if (at != NSNotFound) [_source selectItemAtIndex:at];
     _die.stringValue = Degrees(s[@"die"]);
-    _measuredRows.hidden = sandbox; _sandbox.hidden = !sandbox; _replay.hidden = !replay;
+    _measuredRows.hidden = sandbox; _sandbox.hidden = !sandbox; _replay.hidden = !(replay || now);
+    _wattsName.stringValue = now ? @"Chip Power, Estimated" : @"Chip Power";
     _measured.stringValue = Degrees(s[@"measured"]);
     _difference.stringValue = [s[@"measured"] isKindOfClass:NSNumber.class] ? [NSString stringWithFormat:@"%+.1f °C", [s[@"die"] doubleValue] - [s[@"measured"] doubleValue]] : @"–";
     _case.stringValue = Degrees(s[@"caseMax"]);
@@ -483,7 +486,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     if (action == @selector(stopTest:)) return _testing;
     if (action == @selector(exportReport:)) return _current.kind == KindRun;
     if (action == @selector(toggleControls:) || action == @selector(menuView:)) return _current.kind == KindTwin;
-    if (action == @selector(goNow:) || action == @selector(goTwin:) || action == @selector(goCompare:)) return _backend.base != nil;
+    if (action == @selector(goNow:) || action == @selector(goTwin:) || action == @selector(goCompare:) || action == @selector(goBattery:)) return _backend.base != nil;
     return YES;
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
@@ -528,6 +531,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     add(view, @"Now", @selector(goNow:), @"1").target = self;
     add(view, @"3D Model", @selector(goTwin:), @"2").target = self;
     add(view, @"Compare", @selector(goCompare:), @"3").target = self;
+    add(view, @"Battery", @selector(goBattery:), @"4").target = self;
     [view addItem:NSMenuItem.separatorItem];
     NSMenu *angles = [[NSMenu alloc] initWithTitle:@"3D View"];
     [view addItemWithTitle:@"3D View" action:nil keyEquivalent:@""].submenu = angles;
@@ -552,6 +556,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
 - (void)goNow:(id)s { [self selectKind:KindNow run:0]; }
 - (void)goTwin:(id)s { [self selectKind:KindTwin run:0]; }
 - (void)goCompare:(id)s { [self selectKind:KindCompare run:0]; }
+- (void)goBattery:(id)s { [self selectKind:KindBattery run:0]; }
 - (void)showData:(id)s { [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:_dataFolder]]; }
 - (void)showLog:(id)s { [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:[_dataFolder stringByAppendingPathComponent:@"app.log"]]]; }
 
@@ -563,6 +568,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     [r addObject:[Row kind:KindNow title:@"Now" detail:nil symbol:@"thermometer"]];
     [r addObject:[Row kind:KindTwin title:@"3D Model" detail:nil symbol:@"cube.transparent"]];
     [r addObject:[Row kind:KindCompare title:@"Compare" detail:nil symbol:@"arrow.left.arrow.right"]];
+    [r addObject:[Row kind:KindBattery title:@"Battery" detail:nil symbol:@"battery.100"]];
     if (_testing || _runs.count) [r addObject:[Row kind:KindHeader title:@"Tests" detail:nil symbol:nil]];
     if (_testing) [r addObject:[Row kind:KindLive title:@"Current Test" detail:_progress ?: @"Starting" symbol:@"waveform.path.ecg"]];
     NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new], *isoMs = [NSISO8601DateFormatter new];
@@ -651,6 +657,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     switch (_current.kind) {
         case KindTwin: path = _current.runID ? [NSString stringWithFormat:@"twin?embedded&run=%ld", (long)_current.runID] : @"twin?embedded"; break;
         case KindCompare: path = @"?embedded#compare"; break;
+        case KindBattery: path = @"?embedded#battery"; break;
         case KindLive: path = @"?embedded#live"; break;
         case KindRun: path = [NSString stringWithFormat:@"?embedded#run/%ld", (long)_current.runID]; break;
         default: break;

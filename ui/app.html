@@ -86,7 +86,7 @@ details { margin-top: 10px; } summary { cursor: pointer; font-size: 13px; color:
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 .embedded section.hero { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 26px 4px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 48px; }
 .embedded .hero .now { font-size: clamp(64px, 10vw, 112px); margin: 2px 0 10px; }
-.embedded .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .embedded .cards section { margin: 0; padding: 18px 20px; } .embedded .cards .stat b { font-size: 30px; }
 .gauge { width: 230px; flex: none; } .gauge text { font-size: 13px; fill: var(--ink2); }
  .embedded body { user-select: none; -webkit-user-select: none; cursor: default; }
@@ -330,7 +330,7 @@ async function home() {
     el("fieldset", {}, el("legend", {}, "Load"), radios("load", Object.entries(LOADS).map(([k, v]) => [k, ...v]), "cpu")),
     el("label", {}, el("span", { className: "label" }, "Name (optional)"), el("input", { type: "text", name: "label", maxLength: 80, placeholder: "Before new thermal pads" })),
     el("p", { className: "muted", style: "margin-top:18px" }, "Put the Mac on a hard table, plugged in with a full battery, and close other apps. Let it rest for 30 minutes first. The case can get uncomfortably hot, so keep your hands off it."),
-    el("div", { className: "actions" }, el("button", { className: "main", type: "submit", disabled: BOOT.demo }, "Start test"), el("button", { type: "button", on: { click: () => location.href = "/twin" } }, "Open the 3D view"), BOOT.demo && el("span", { className: "muted" }, "Testing is off in the demo.")), err);
+    el("div", { className: "actions" }, el("button", { className: "main", type: "submit", disabled: BOOT.demo }, "Start test"), el("button", { type: "button", on: { click: () => location.href = "/twin" } }, "Open the 3D view"), el("button", { type: "button", on: { click: batteryPage } }, "Battery"), BOOT.demo && el("span", { className: "muted" }, "Testing is off in the demo.")), err);
   form.addEventListener("submit", async e => {
     e.preventDefault();
     try { await api("start", Object.fromEntries(new FormData(form))); live(); }
@@ -405,6 +405,51 @@ function nowPage() {
   };
   tick();
 }
+/* ---------- battery ---------- */
+const dayName = (d, o) => new Date(d + "T12:00").toLocaleDateString(undefined, o);
+function dayBars(box, days) {
+  const W = Math.max(300, box.clientWidth || 900), H = 220, m = { l: 44, r: 6, t: 20, b: 26 }, top = Math.max(20, ...days.map(d => d.used || 0)), ticks = niceTicks(0, top, 4), y1 = ticks[ticks.length - 1];
+  const slot = (W - m.l - m.r) / days.length, bw = Math.min(44, slot - 2 - slot * .2), Y = v => m.t + (1 - v / y1) * (H - m.t - m.b), s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Battery used each day, in percent of a full charge" });
+  const tip = el("div", { className: "tip", hidden: true }), every = Math.ceil(days.length / Math.max(2, Math.floor((W - m.l) / 74)));
+  for (const v of ticks) s.append(svg("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: "var(--grid)" }), svg("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end" }, `${v}%`));
+  days.forEach((d, i) => { const x = m.l + slot * (i + .5), h = Y(0) - Y(d.used || 0), r = Math.min(4, h, bw / 2), a = x - bw / 2, y = Y(0) - h;
+    if (h > 0) s.append(svg("path", { d: `M${a},${Y(0)}V${y + r}Q${a},${y} ${a + r},${y}H${a + bw - r}Q${a + bw},${y} ${a + bw},${y + r}V${Y(0)}Z`, fill: "var(--s1)" }));
+    if ((days.length - 1 - i) % every === 0) s.append(svg("text", { x, y: H - 6, "text-anchor": "middle" }, dayName(d.day, { month: "short", day: "numeric" })));
+    const hit = svg("rect", { x: x - slot / 2, y: 0, width: slot, height: H, fill: "transparent" });
+    hit.addEventListener("pointerenter", () => { tip.hidden = false; tip.replaceChildren(el("b", {}, dayName(d.day, { weekday: "long", month: "short", day: "numeric" })), el("div", {}, el("span", {}, "Used"), el("span", {}, d.used === null ? "Not recorded" : `${d.used}%`))); tip.style.left = Math.min(Math.max(0, x / W * box.clientWidth - tip.offsetWidth / 2), box.clientWidth - tip.offsetWidth) + "px"; });
+    hit.addEventListener("pointerleave", () => tip.hidden = true); s.append(hit); });
+  box.replaceChildren(s, tip);
+}
+async function batteryPage() {
+  clearTimeout(timer);
+  const back = !BOOT.embedded && el("div", { className: "actions" }, el("button", { on: { click: () => home() } }, "Back to tests"));
+  const root = el("div", {}, el("section", {}, el("p", { className: "muted" }, "Reading the battery."))); show(root, ...(back ? [back] : []));
+  let last = "";
+  const tick = async () => {
+    let b; try { b = await api("battery"); } catch (e) { if (root.isConnected) root.replaceChildren(el("section", {}, el("p", {}, `The battery could not be read: ${e.message}.`))); return; }
+    if (!root.isConnected) return;
+    if (!b.present) { root.replaceChildren(el("section", {}, el("h2", {}, "Battery"), el("p", {}, BOOT.demo ? "The demo has no battery data." : "This Mac has no battery."))); return; }
+    const key = JSON.stringify(b);
+    if (key !== last) { last = key; drawBattery(root, b); }
+    timer = setTimeout(tick, b.reading ? 2000 : 60000);
+  };
+  tick();
+}
+function drawBattery(root, b) {
+  const open = !!root.querySelector("details")?.open;
+  const long = { day: "numeric", month: "short", year: "numeric" }, days = b.days.filter((d, i, a) => a.slice(0, i + 1).some(q => q.used !== null)), box = el("div", { className: "chart" });
+  const cards = [stat("Average per day", b.cycles_per_day === null ? "–" : `${num(b.cycles_per_day, 2)} cycles`, b.since && `${b.basis === "tracked" ? "Tracked since" : "Since this Mac was set up,"} ${dayName(b.since, long)}`),
+    stat("Battery used per day", b.used_per_day === null ? "–" : `${num(b.used_per_day, 0)}%`, b.used_days ? `Average of the last ${b.used_days} full day${b.used_days === 1 ? "" : "s"}` : b.reading ? "Reading the history" : "Needs one full day"),
+    stat(`Time to ${b.rated} cycles`, b.years_left === null ? "–" : b.years_left > 20 ? "Over 20 years" : `${num(b.years_left, 1)} years`, "At your average pace")];
+  root.replaceChildren(
+    el("section", { className: "hero" }, el("div", {}, el("h2", {}, "Battery health"), el("div", { className: "now" }, b.health === null ? "–" : `${b.health}%`), el("p", { className: "muted" }, b.condition ? `Maximum capacity. Condition: ${b.condition}.` : "Maximum capacity.")),
+      el("div", { style: "min-width:230px" }, el("h2", {}, "Charge cycles"), el("div", { style: "font-size:40px;font-weight:600;line-height:1.1" }, String(b.cycles)), el("div", { className: "bar", role: "img", "aria-label": `${b.cycles} of ${b.rated} cycles` }, el("div", { style: `width:${Math.min(100, 100 * b.cycles / b.rated)}%` })), el("p", { className: "muted small", style: "margin-top:8px" }, `of the ${b.rated} it is rated for`))),
+    el("div", { className: "cards" }, cards.map(c => el("section", {}, c))),
+    el("section", {}, el("h2", {}, "Battery used each day"), days.length ? box : el("p", { className: "muted" }, b.reading ? "Reading the history. This takes a few seconds." : "No history yet."),
+      days.length > 0 && el("details", { open }, el("summary", {}, "Show as a table"), el("table", {}, el("tr", {}, ["Day", "Battery used", "Cycles", "Health"].map((h, i) => el("th", { className: i ? "num" : "" }, h))), [...days].reverse().map(d => el("tr", {}, el("td", {}, dayName(d.day, long)), [d.used === null ? "–" : `${d.used}%`, d.cycles ?? "–", d.health === null ? "–" : `${d.health}%`].map(v => el("td", { className: "num" }, String(v))))))),
+      el("p", { className: "small muted", style: "margin-top:12px" }, `One cycle is 100% of charge used, in one go or over several days. The first day and today are partial, so averages leave them out. Right now a full charge holds ${b.full_mah ?? "–"} mAh, and the design is ${b.design_mah ?? "–"} mAh. macOS works out health its own way, so it can differ from that ratio.`)));
+  const draw = () => box.isConnected && dayBars(box, days); redraw.clear(); redraw.add(draw); draw();
+}
 async function comparePage() {
   clearTimeout(timer);
   const runs = await api("runs");
@@ -413,7 +458,7 @@ async function comparePage() {
 function route() {
   const [page, id] = location.hash.slice(1).split("/");
   clearTimeout(timer);
-  if (page === "run") open(+id); else if (page === "compare") comparePage(); else if (page === "live") live(); else nowPage();
+  if (page === "run") open(+id); else if (page === "compare") comparePage(); else if (page === "live") live(); else if (page === "battery") batteryPage(); else nowPage();
 }
 
 /* ---------- live ---------- */

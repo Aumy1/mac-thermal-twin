@@ -6,6 +6,7 @@
     native/cpu_stress.cpp        CPU load: threads and duty cycle
     native/gpu_stress.mm         GPU load (Metal)
     telemetry/                   powermetrics parser, schedule, safety, storage, CLI
+    telemetry/battery.py         battery health, cycles and use per day (ioreg and pmset, no sudo)
     tests/                       automated tests; fakes.py stands in for the Mac
     docs/requirements.md         requirements-to-tests matrix
     thermal/network.py           RC network and RK4 solver
@@ -33,6 +34,11 @@ air cooling the bottom. Chip power heats the die. The rest of the Mac's power wa
 - **Assumed values** uses textbook numbers. **Fitted to this Mac** tunes airflow, heat capacity and
   chip package resistance to one recording, so matching that same recording proves little. Tune on
   one run and look at another for a fair test.
+- **Live, This Mac** needs no password, so it has only the temperature and whole-machine power. It runs
+  the model backwards: each second it finds the chip power that puts the simulated chip on the measured
+  temperature, then lets that heat spread. So the chip temperature is measured, the chip power is an
+  estimate, and the other layers are simulated. Replaying two recordings of a 15-inch M5 Air, the power
+  estimate averaged about 1 W too high under load. It assumes the room temperature of the test it was tuned on.
 - The default is a 15-inch Air. For a 13-inch, use `python3 -m telemetry --size 13 app`.
 - **Touching the case** joins the spreader to the bottom lid, as a thermal pad would. **Air gap**
   separates them by 1.25 mm of still air, as thermal-mod guides describe stock Airs. That model

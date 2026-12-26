@@ -12,8 +12,9 @@ It heats the Mac in a controlled way, records how the chip responds, and solves 
 
 - **Live temperatures** from the sensors inside the chip
 - **Heat tests** that load the CPU or GPU, then record power, temperature and clock speed as the Mac heats and cools
-- **A 3D model** you can turn, take apart and cut open, replaying your own test
+- **A 3D model** you can turn, take apart and cut open, following your Mac live or replaying your own test
 - **A report** on how much the chip slowed down and its thermal resistance
+- **Battery health**, charge cycles and how much you use per day
 - **Before and after** comparison, for example after adding thermal pads
 
 | | |
@@ -40,7 +41,7 @@ How well does the 3D model predict the average chip temperature under load?
 | Textbook values | separate 3-minute test | 12.3 °C |
 | Tuned to the 20-minute test | separate 3-minute test | 4.9 °C |
 
-The last row is the fair one, because the model had not seen that test. It still reads about 5 °C too cool there. The battery was charging during the short test, so its non-chip power (9 W at rest, 12 W under load) was taken from the long one. The room temperature was estimated, not measured.
+The last row is the fair one, because the model had not seen that test. It still reads about 5 °C too cool there. The battery was charging during the short test, so its non-chip power (9 W at rest, 12 W under load) was taken from the long one. The room temperature was estimated, not measured. Other programs were running in the last 3.5 minutes of cooling, which is the bump at the end of the charts.
 
 ## Install
 
@@ -75,7 +76,7 @@ More in [how it works](docs/how-it-works.md).
 
 ## Checked against known answers
 
-`make test` runs 77 tests. They compare the solver with Newton's law of cooling, the exact series for a thick slab, hand calculations and a separate 2D solver, and check that heat in equals heat out. Each requirement is matched to its tests in the [traceability matrix](docs/requirements.md).
+`make test` runs 86 tests. They compare the solver with Newton's law of cooling, the exact series for a thick slab, hand calculations and a separate 2D solver, and check that heat in equals heat out. Each requirement is matched to its tests in the [traceability matrix](docs/requirements.md).
 
 ## Limits
 

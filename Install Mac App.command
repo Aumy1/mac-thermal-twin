@@ -27,6 +27,7 @@ cp macos/Info.plist "$APP/Contents/Info.plist"
 codesign --force --deep --sign - "$APP" || fail "the app could not be signed."
 
 pgrep -x ThermalCheckup >/dev/null && osascript -e "tell application id \"app.thermalcheckup.mac\" to quit" >/dev/null 2>&1
+for _ in $(seq 40); do pgrep -x ThermalCheckup >/dev/null || break; sleep 0.25; done   # opening it again too soon does nothing
 mkdir -p "$HOME/Applications"
 rm -rf "$HOME/Applications/$NAME.app"
 ditto "$APP" "$HOME/Applications/$NAME.app" || fail "the app could not be copied."
