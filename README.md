@@ -56,7 +56,7 @@ bash "Install Mac App.command"
 
 This builds the app on your Mac, puts it in the Applications folder in your home folder, and opens it. Press **Cmd-N** to start a test. macOS asks for your password, because only administrators may read chip power.
 
-The model is set up for the 15-inch M5 Air, the machine it was tested on. Other Apple silicon Macs may name their sensors differently: `python3 -m telemetry probe` shows what yours reports.
+It is made for MacBook Airs with M-series chips, 13 and 15-inch. **It has only been run on a 15-inch M5.** M1 to M4 support follows published sensor names and Apple's case sizes, and has not been tried on those Macs. The starting model uses the M5 chip's size, so run a 20-minute test to tune it to yours. `python3 -m telemetry doctor` checks that your sensors are found, and `python3 -m telemetry probe` shows how they respond.
 
 **The case gets hot during a test.** Use a hard table and keep your hands off it. The load stops by itself if the chip stays at 105 °C, the battery reaches 42 °C, or the sensors drop out. See [running heat tests](docs/running-tests.md).
 

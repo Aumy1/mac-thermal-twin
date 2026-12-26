@@ -38,6 +38,13 @@ SIZES = {
 }
 _size = "15"
 
+# hw.model of every 13-inch Air with Apple silicon, M1 to M5 (support.apple.com/102869)
+AIR_13 = {"MacBookAir10,1", "Mac14,2", "Mac15,12", "Mac16,12", "Mac17,3"}
+
+
+def size_of(model: str) -> str:
+    return "13" if model in AIR_13 else "15"
+
 
 def use_size(size: str) -> None:
     global _size

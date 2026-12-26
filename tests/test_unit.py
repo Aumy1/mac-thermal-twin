@@ -64,6 +64,32 @@ class Sensors(unittest.TestCase):
         self.assertEqual((t.die_c, t.hotspot_c, t.cpu_c, t.gpu_c, t.battery_c, t.n_die),
                          (50, 60, 45, 60, 30.0, 3))
 
+    def test_req03_every_m_series_chip_is_read(self):
+        """Core and GPU sensor names per chip, as listed by the open-source monitor Stats."""
+        chips = {"M1": ("Tp09 Tp0T Tp01 Tp05 Tp0D Tp0H", "Tg05 Tg0D Tg0L Tg0T"),
+                 "M2": ("Tp1h Tp1t Tp1p Tp1l Tp01 Tp05 Tp09 Tp0D", "Tg0f Tg0j"),
+                 "M3": ("Te05 Te0L Te0P Te0S Tf04 Tf09 Tf0A Tf0B Tf44 Tf49", "Tf14 Tf18 Tf19 Tf1A Tf24 Tf28"),
+                 "M4": ("Te05 Te0S Te09 Te0H Tp01 Tp05 Tp09 Tp0D", "Tg0G Tg0H Tg0K Tg0L"),
+                 "M5": ("Tp00 Tp04 Tp0C Tp0G Tp0O Tp0R", "Tg0U Tg0X Tg0d Tg0g")}
+        for chip, (cpu, gpu) in chips.items():
+            with self.subTest(chip):
+                smc = {**{k: 80.0 for k in cpu.split()}, **{k: 60.0 for k in gpu.split()}, "TB1T": 30.0}
+                t = DieAggregator()(SensorFrame(smc=smc))
+                self.assertEqual((t.cpu_c, t.gpu_c, t.n_die), (80, 60, len(smc) - 1))
+        old = DieAggregator()(SensorFrame(hid={"pACC MTR Temp Sensor1": 80, "eACC MTR Temp Sensor0": 70,
+                                               "GPU MTR Temp Sensor1": 60}))   # M1 on older macOS
+        self.assertEqual((old.cpu_c, old.gpu_c, old.hotspot_c), (75, 60, 80))
+
+    def test_req03_m3_hottest_core_reaches_the_safety_check(self):
+        self.assertEqual(DieAggregator()(SensorFrame(smc={"Te05": 60, "Tf04": 104})).hotspot_c, 104)
+
+    def test_air_size_comes_from_the_model_number(self):
+        from thermal.stack import size_of
+        for m in ("MacBookAir10,1", "Mac14,2", "Mac15,12", "Mac16,12", "Mac17,3"):
+            self.assertEqual(size_of(m), "13", m)
+        for m in ("Mac14,15", "Mac15,13", "Mac16,13", "Mac17,4"):
+            self.assertEqual(size_of(m), "15", m)
+
     def test_req03_source_never_changes_midrun(self):
         a = DieAggregator()
         a(SensorFrame(smc={"Tp01": 50}))

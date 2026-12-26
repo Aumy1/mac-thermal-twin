@@ -9,8 +9,9 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Tuple
 
 # (source, CPU name prefixes, GPU name prefixes), best source first
+# M3 names its performance cores Tf0/Tf4 and its GPU Tf1/Tf2; the other chips use Tp and Tg.
 _DIE_GROUPS = {
-    "smc": ("smc", ("Tp", "Te"), ("Tg",)),
+    "smc": ("smc", ("Tp", "Te", "Tf0", "Tf4"), ("Tg", "Tf1", "Tf2")),
     "hid": ("hid", ("pACC MTR Temp", "eACC MTR Temp"), ("GPU MTR Temp",)),
     "tdie": ("hid", ("PMU tdie", "PMU2 tdie"), ()),
 }

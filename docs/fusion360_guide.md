@@ -9,7 +9,7 @@ It prints the heat load, convection value and ambient used below, plus what to e
 
 The case footprint is Apple's published 15-inch size, and the die area is from published M5 measurements. **Every other dimension is an assumption**
 to give you a workable model. Apple does not publish the internals. For a 13-inch Air use
-`case_w` 304.1, `case_d` 215, `die_x` and `die_y` 153.3, and add `--size 13` after `telemetry`.
+`case_w` 304.1, `case_d` 215, `die_x` and `die_y` 153.3, and on another Mac add `--size 13` after `telemetry`.
 
 ## 1. Parameters
 
