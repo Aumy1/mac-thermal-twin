@@ -20,7 +20,8 @@ It heats the Mac in a controlled way, records how the chip responds, and solves 
 | | |
 |---|---|
 | ![The whole laptop model, showing the test on its screen](docs/images/whole.jpg) | ![The underside, with the hot spot under the chip](docs/images/underside.jpg) |
-| ![A cut through the chip, paste, graphite and case](docs/images/cutaway.jpg) | ![A test report](docs/images/report.jpg) |
+| ![A cut through the chip, paste, graphite and case](docs/images/cutaway.jpg) | ![The battery pack, with one cell opened up to show its layers](docs/images/battery.jpg) |
+| ![A test report](docs/images/report.jpg) | |
 
 ## What I found
 

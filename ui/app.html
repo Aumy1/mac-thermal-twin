@@ -369,6 +369,7 @@ function comparison(c) {
 }
 
 const tell = m => window.webkit?.messageHandlers?.app?.postMessage(m);
+function batteryView() { if (BOOT.embedded) tell({ open: "twin", view: "battery" }); else location.href = "/twin?view=battery"; }
 function twinView(id) { if (BOOT.embedded) tell({ open: "twin", run: id || 0 }); else location.href = "/twin" + (id ? "?run=" + id : ""); }
 
 /* ---------- heat colour, shared with the 3D view ---------- */
@@ -442,7 +443,7 @@ function drawBattery(root, b) {
     stat("Battery used per day", b.used_per_day === null ? "–" : `${num(b.used_per_day, 0)}%`, b.used_days ? `Average of the last ${b.used_days} full day${b.used_days === 1 ? "" : "s"}` : b.reading ? "Reading the history" : "Needs one full day"),
     stat(`Time to ${b.rated} cycles`, b.years_left === null ? "–" : b.years_left > 20 ? "Over 20 years" : `${num(b.years_left, 1)} years`, "At your average pace")];
   root.replaceChildren(
-    el("section", { className: "hero" }, el("div", {}, el("h2", {}, "Battery health"), el("div", { className: "now" }, b.health === null ? "–" : `${b.health}%`), el("p", { className: "muted" }, b.condition ? `Maximum capacity. Condition: ${b.condition}.` : "Maximum capacity.")),
+    el("section", { className: "hero" }, el("div", {}, el("h2", {}, "Battery health"), el("div", { className: "now" }, b.health === null ? "–" : `${b.health}%`), el("p", { className: "muted" }, b.condition ? `Maximum capacity. Condition: ${b.condition}.` : "Maximum capacity."), el("button", { style: "margin-top:14px", on: { click: batteryView } }, "See it in 3D")),
       el("div", { style: "min-width:230px" }, el("h2", {}, "Charge cycles"), el("div", { style: "font-size:40px;font-weight:600;line-height:1.1" }, String(b.cycles)), el("div", { className: "bar", role: "img", "aria-label": `${b.cycles} of ${b.rated} cycles` }, el("div", { style: `width:${Math.min(100, 100 * b.cycles / b.rated)}%` })), el("p", { className: "muted small", style: "margin-top:8px" }, `of the ${b.rated} it is rated for`))),
     el("div", { className: "cards" }, cards.map(c => el("section", {}, c))),
     el("section", {}, el("h2", {}, "Battery used each day"), days.length ? box : el("p", { className: "muted" }, b.reading ? "Reading the history. This takes a few seconds." : "No history yet."),
