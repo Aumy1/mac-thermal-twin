@@ -99,6 +99,19 @@ class Solver3D(unittest.TestCase):
         self.assertAlmostEqual(r3.case_max / r2.case_max_c, 1.0, delta=0.03)
         self.assertAlmostEqual(r3.case_mean / r2.case_mean_c, 1.0, delta=0.005)
 
+    def test_req32_every_air_solves_and_agrees_with_the_2d_solver(self):
+        from thermal.stack import AIRS, compare_materials
+        for model, air in AIRS.items():
+            with self.subTest(model):
+                s = air.stack
+                r3, r2 = solve_steady(build_mac(stack=s), 8.0, 3.0), solve_stack(s, 8.0, 0.0, 3.0, cell_mm=s.die_mm / 6)
+                self.assertAlmostEqual(r3.lost_w, 11.0, delta=0.01)      # all the heat gets out
+                self.assertAlmostEqual(r3.chip / r2.die_c, 1.0, delta=0.05)
+                self.assertAlmostEqual(r3.case_mean / r2.case_mean_c, 1.0, delta=0.005)
+                self.assertGreater(r3.chip, r3.case_max)
+        names = [m["name"] for m in compare_materials(AIRS["MacBookAir10,1"].stack, 8, 20)]
+        self.assertEqual(names[0], "Standard paste, aluminium plate")    # the M1 has no graphite
+
     def test_req23_tim_ranking(self):
         r = {k: solve_steady(build_mac(k), 8).chip for k in TIMS}
         self.assertLess(r["liquid"], r["graphene"])
@@ -144,10 +157,10 @@ class Solver3D(unittest.TestCase):
         self.assertGreater(gap.chip - big.chip, 20)            # an air gap costs far more than any paste
         self.assertAlmostEqual(gap.case_mean, big.case_mean, places=4)  # same heat, same average case
         try:
-            stack.use_size("13")
+            stack.use_mac("Mac17,3")
             small = solve_steady(build_mac(), 8)
         finally:
-            stack.use_size("15")
+            stack.use_mac(stack.DEFAULT)
         self.assertGreater(small.case_mean, big.case_mean)     # less area to cool with
 
     def test_req25_short_run_is_not_used_for_calibration(self):

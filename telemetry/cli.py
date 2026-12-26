@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from thermal.stack import SIZES, size_of, use_size
+from thermal.stack import AIRS, use_mac
 
 from .analysis import summarize
 from .app import Session, report_html, serve, twin_html
@@ -53,6 +53,8 @@ def cmd_doctor(_args) -> int:
     info = machine_info()
     print(f"{info['model']}, {info['chip']}, macOS {info['macos']}")
     report(sys.platform == "darwin" and platform.machine() == "arm64", "Apple Silicon Mac")
+    report(info["model"] in AIRS, f"MacBook Air this app has a model for: {AIRS[info['model']].name}" if info["model"] in AIRS
+           else "not a MacBook Air this app has a model for, so the 3D view shows a 15-inch M5", required=False)
     report(sys.version_info >= (3, 9), f"Python {platform.python_version()} (needs 3.9+)")
     report(Path("/usr/bin/powermetrics").exists(), "powermetrics is installed")
     for name in ("thermal_sensors", "cpu_stress", "gpu_stress", "heat3d"):
@@ -300,7 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = argparse.ArgumentParser(prog="telemetry", description=__doc__)
     p.add_argument("--db", type=Path, default=DB)
-    p.add_argument("--size", choices=SIZES, help="MacBook Air size in inches (default: this Mac's)")
+    p.add_argument("--mac", choices=AIRS, metavar="MODEL", help="MacBook Air to model, such as Mac14,2 (default: this Mac)")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="check that this Mac is ready").set_defaults(fn=cmd_doctor)
     q = sub.add_parser("probe", help="see which sensors respond to load")
@@ -341,7 +343,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    use_size(args.size or size_of(sh("sysctl", "-n", "hw.model")))
+    use_mac(args.mac or sh("sysctl", "-n", "hw.model"))
     try:
         return args.fn(args)
     except (TelemetryError, LookupError) as exc:

@@ -9,7 +9,8 @@ It prints the heat load, convection value and ambient used below, plus what to e
 
 The case footprint is Apple's published 15-inch size, and the die area is from published M5 measurements. **Every other dimension is an assumption**
 to give you a workable model. Apple does not publish the internals. For a 13-inch Air use
-`case_w` 304.1, `case_d` 215, `die_x` and `die_y` 153.3, and on another Mac add `--size 13` after `telemetry`.
+`case_w` 304.1, `case_d` 215, `die_x` 143 and `die_y` 159. Chip sizes for M1 to M5 are in
+[how it works](how-it-works.md#the-nine-airs). The M1 has an aluminium plate instead of graphite, so this guide does not fit it.
 
 ## 1. Parameters
 
@@ -25,8 +26,8 @@ Design workspace: Modify > Change Parameters. Add these as user parameters, in m
 | `sp_t` | 0.5 | Spreader thickness (see step 3) |
 | `die_s` | 12.6 | Die side |
 | `die_t` | 0.7 | Die thickness |
-| `die_x` | 170.1 | Die centre from the left edge |
-| `die_y` | 170.1 | Die centre from the front edge |
+| `die_x` | 162.0 | Die centre from the left edge |
+| `die_y` | 179.0 | Die centre from the front edge |
 
 ## 2. Bodies
 
