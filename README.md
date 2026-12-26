@@ -49,6 +49,8 @@ How well does the 3D model predict the average chip temperature under load?
 
 These are over the heating part of each test. The last row is the fair one, because the model had not seen that test. It still reads about 5 °C too cool there. The battery was charging during the short test, so its non-chip power (9 W at rest, 12 W under load) was taken from the long one. The room temperature was estimated, not measured. Other programs were running in the last 3.5 minutes of cooling, which is the bump at the end of the charts.
 
+Read the [one-page report](docs/report.md), with early results from an improved model.
+
 ## Install
 
 You need a MacBook Air with Apple silicon, macOS 12 or newer, and Apple's Command Line Tools (`xcode-select --install`).
