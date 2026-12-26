@@ -20,6 +20,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -app
 #views { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); z-index: 3; padding: 3px; border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); box-shadow: 0 0 0 .5px var(--line), 0 6px 20px rgba(0, 0, 0, .1); }
 #views button { border-radius: 999px; padding: 6px 15px; }
 #scale { position: absolute; left: 20px; bottom: 16px; width: 210px; z-index: 3; pointer-events: none; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+#scale[hidden] { display: none !important; }
 #ramp { height: 8px; border-radius: 4px; margin-bottom: 5px; } #scale div:last-child { display: flex; justify-content: space-between; }
 .tag3, #probe { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; font-size: 13px; line-height: 1.25; padding: 5px 10px; border-radius: 10px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); box-shadow: 0 0 0 .5px var(--line), 0 2px 8px rgba(0, 0, 0, .08); }
 .tag3 b { font-weight: 600; } .tag3 span { color: var(--ink2); display: block; font-variant-numeric: tabular-nums; }
@@ -229,7 +230,14 @@ function instances(g, geo, m, list) { const im = new THREE.InstancedMesh(geo, m,
 { // bottom case, feet and screws
   rim.add(at(plate(OW, OD, .256, 1.28, body, { hole: [W - .24, D - .24, 1.4], bev: .012, low: .13, n: 28 }), 0, -.008, 0));   // laps over the edge of the heat surface
   for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) rim.add(at(plate(1.3, 1.3, .12, .649, rubber, { bev: .02, low: .05 }), x, -.11, z));
-  for (const [x, z] of [[-14, -9.7], [14, -9.7], [-14, 9.7], [14, 9.7]].map(q => [q[0] * KX, q[1] * KZ])) { rim.add(at(cyl(.17, .03, silver), x, -.012, z)); rim.add(at(cyl(.08, .04, hole, 5), x, -.014, z)); }
+  for (const [x, z] of [[-14, -9.7], [14, -9.7], [-14, 9.7], [14, 9.7]].map(q => [q[0] * KX, q[1] * KZ])) { rim.add(at(cyl(.17, .03, silver), x, -.012, z)); rim.add(at(cyl(.08, .04, hole, 5), x, -.014, z)); rim.add(at(plate(.5, .5, .012, .249, seam, { bev: .003 }), x, -.0125, z)); }
+  for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) rim.add(at(plate(1.42, 1.42, .012, .709, seam, { bev: .003 }), x, -.0125, z));
+  // Inside of the case: machined wall, screw posts with brass threads, clips and stiffening ribs. Only seen when taken apart.
+  rim.add(at(plate(W - .16, D - .16, .2, 1.3, body, { hole: [W - .5, D - .5, 1.16], bev: .03 }), 0, .22, 0));
+  const posts = [[-14, -9.7], [0, -9.9], [14, -9.7], [-14.2, 0], [14.2, 0], [-14, 9.7], [-5, 9.9], [5, 9.9], [14, 9.7]].map(q => [q[0] * KX, q[1] * KZ]);
+  instances(rim, new THREE.CylinderGeometry(.27, .33, .34, 28), body, posts.map(([x, z]) => [x, .38, z])); instances(rim, new THREE.CylinderGeometry(.16, .16, .03, 24), gold, posts.map(([x, z]) => [x, .555, z])); instances(rim, new THREE.CylinderGeometry(.085, .085, .035, 16), hole, posts.map(([x, z]) => [x, .558, z]));
+  const clips = []; for (const x of [-10.5, -7, -3, 3, 7, 10.5]) clips.push([x * KX, .43, -D / 2 + .42], [x * KX, .43, D / 2 - .42]); instances(rim, new THREE.BoxGeometry(.9, .1, .22), silver, clips);
+  const ribs = []; for (const z of [-7, -4.6, -2.2, 2.2, 4.6, 7]) for (const q of [-1, 1]) ribs.push([q * (W / 2 - .62), .3, z * KZ]); instances(rim, new THREE.BoxGeometry(.7, .14, .1), body, ribs);
 }
 { // logic board along the hinge, batteries along the front, no fan
   const BW = 27.6, BD = 8.4;
@@ -262,16 +270,60 @@ function instances(g, geo, m, list) { const im = new THREE.InstancedMesh(geo, m,
   guts.add(at(box(.8, .3, .6, shield), 14.4, .22, -8.4));
   guts.add(at(plate(24, .55, .16, .2, black), 0, .1, -10.25));                                   // antenna bar at the hinge
   for (const [x, z] of [[-13.2, -9.1], [-7.2, -9.3], [3.9, -9.2], [13.2, -9.1], [-13.2, -2], [-3.4, -1.95], [3.3, -1.95], [13.2, -2.05]]) { guts.add(at(cyl(.3, .02, gold), x, .212, z)); screw(guts, x, .25, z, .2); }
-  const cellTex = tex(1024, 768, (x, w, h) => { x.fillStyle = "#17181a"; x.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(255,255,255,${rand() * .03})`; x.fillRect(rand() * w, rand() * h, 2, 2); }
-    x.strokeStyle = "rgba(255,255,255,.07)"; x.lineWidth = 3; x.strokeRect(24, 24, w - 48, h - 48); x.fillStyle = "rgba(215,217,220,.5)"; x.font = "600 34px Helvetica"; x.fillText("Li-ion", 70, 110); x.font = "19px Helvetica"; for (let i = 0; i < 7; i++) x.fillRect(70, 150 + i * 24, 120 + ((i * 97) % 190), 5);
-    x.strokeStyle = "rgba(215,217,220,.5)"; x.lineWidth = 4; x.strokeRect(w - 190, 76, 110, 56); x.fillRect(w - 80, 92, 9, 24); });
-  const cellMat = std(0x1b1c1f, .5, .15), cellBox = (x, z, w, d) => { guts.add(at(plate(w, d, .36, .32, cellMat), x, 0, z)); guts.add(at(face(w - .22, d - .22, cellTex, { roughness: .42 }), x, .364, z)); };
-  for (const q of [-1, 1]) { cellBox(q * 2.3, 3.8, 4, 8); for (const z of [1.72, 5.88]) cellBox(q * 7.95, z, 6.3, 3.95);
-    guts.add(at(plate(1.75, 8, .36, .5, black), q * 13, 0, 3.8)); const holes = []; for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) holes.push([q * 13 + (j - 1.5) * .26, .366, 1.6 + i * .26]); instances(guts, new THREE.CylinderGeometry(.07, .07, .012, 10), hole, holes);
-    for (const z of [.35, 7.3]) screw(guts, q * 13.55, .39, z, .14); }
-  guts.add(at(plate(1.25, 5.6, .045, .1, std(0x1a1a1c, .5, .05)), 0, .385, .7)); guts.add(at(box(1.1, .012, .5, gold), 0, .433, -1.7));
-  guts.add(at(plate(5.6, .85, .12, .12, shield), 0, 0, 9.05)); for (const x of [-2.4, -.8, .8, 2.4]) screw(guts, x, .14, 9.05, .13);
+  // Copper layers in the board edge, power inductors, crystals and probe points
+  for (const y of [.125, .15, .175]) guts.add(at(plate(BW + .012, BD + .012, .006, .5, gold, { bev: .002 }), 0, y, -5.6));
+  const coils = [], coilTops = [], cans2 = [], points = [];
+  for (let i = 0; i < 6; i++) for (const z of [-7.35, -8.05]) { coils.push([-2.1 + i * .82, .29, z]); coilTops.push([-2.1 + i * .82, .385, z]); }
+  for (const [x, z] of [[3.6, -5.2], [3.6, -4.4], [-7.6, -2.6], [7.9, -2.7], [12.9, -7.9]]) cans2.push([x, .26, z]);
+  for (let i = 0; i < 60; i++) points.push([mix(-13.4, 13.4, rand()), .206, rand() < .5 ? -9.62 : -1.58]);
+  instances(guts, new THREE.BoxGeometry(.66, .18, .56), std(0x3a3c40, .7, .3), coils); instances(guts, new THREE.CylinderGeometry(.17, .17, .014, 20), std(0x55585d, .5, .5), coilTops);
+  instances(guts, new THREE.BoxGeometry(.34, .1, .22), silver, cans2); instances(guts, new THREE.CylinderGeometry(.05, .05, .01, 10), gold, points);
+  // Folded edges and vent holes on the metal shields
+  for (const [x, z, w, d, h] of [[-10.3, -6.7, 4.6, 3.3, .15], [5.9, -7.2, 3.6, 2.3, .15], [10.4, -5.7, 4.6, 4.4, .15]]) {
+    guts.add(at(plate(w + .1, d + .1, .05, .12, shield, { hole: [w - .06, d - .06, .06], bev: .01 }), x, .2, z)); const vents = [];
+    for (let i = 0; i < Math.floor(w / .3) - 1; i++) vents.push([x - w / 2 + .35 + i * .3, .2 + h + .004, z - d / 2 + .06], [x - w / 2 + .35 + i * .3, .2 + h + .004, z + d / 2 - .06]);
+    instances(guts, new THREE.CylinderGeometry(.035, .035, .012, 8), hole, vents); }
+  const wire = (points, rad, m) => guts.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 48, rad, 8), m));
+  for (const [q, x] of [[-1, -9], [1, 9.4]]) { wire([[x, .36, -8.2], [x + q * .3, .39, -8.9], [x + q * 1.4, .38, -9.6], [x + q * 1.9, .3, -10.2]], .05, black); guts.add(at(cyl(.13, .06, gold, 16), x, .36, -8.2)); }   // antenna leads
+  // Display hinges and the screen cable
+  for (const q of [-1, 1]) { const barrel = cyl(.24, 3.4, silver); barrel.rotation.z = Math.PI / 2; guts.add(at(barrel, q * 11.3, .15, -10.35)); for (const i of [-1.2, -.4, .4, 1.2]) { const ring = cyl(.265, .1, shield); ring.rotation.z = Math.PI / 2; guts.add(at(ring, q * 11.3 + i, .15, -10.35)); }
+    guts.add(at(plate(2.6, .8, .08, .1, shield), q * 11.3, .22, -9.75)); for (const i of [-.9, 0, .9]) screw(guts, q * 11.3 + i, .32, -9.75, .13); }
+  guts.add(at(plate(3, 1.3, .03, .1, std(0x1a1a1c, .5, .05)), 1.2, .23, -9.85));
+  // Speakers: rubber surround, grille and lead
+  for (const q of [-1, 1]) { guts.add(at(plate(1.9, 8.15, .2, .55, rubber), q * 13, 0, 3.8)); guts.add(at(plate(1.75, 8, .36, .5, black), q * 13, 0, 3.8));
+    guts.add(at(plate(1.36, 3, .03, .5, std(0x26282b, .55, .3), { hole: [1.14, 2.78, .42], bev: .01 }), q * 13, .355, 2.65)); const holes = []; for (let i = 0; i < 17; i++) for (let k = 0; k < 7; k++) holes.push([q * 13 + (k - 3) * .15, .366, 1.4 + i * .155]); instances(guts, new THREE.CylinderGeometry(.045, .045, .012, 8), hole, holes);
+    guts.add(at(plate(1.2, 2.5, .03, .3, graphite), q * 13, .355, 5.85)); for (const z of [.35, 7.3]) screw(guts, q * 13.55, .39, z, .14);
+    wire([[q * 12.7, .3, -.1], [q * 12.6, .37, -.7], [q * 12.2, .37, -1.3], [q * 12, .32, -1.9]], .045, black); }
 }
+const pack = new THREE.Group(), opened = [], level = [];
+{ // battery: six sealed pouch cells, a controller board and a flat cable. One cell can open up.
+  const print = (tw, th) => tex(tw, th, (x, w, h) => { x.fillStyle = "#1b1c1f"; x.fillRect(0, 0, w, h); for (let i = 0; i < 12000; i++) { x.fillStyle = `rgba(255,255,255,${rand() * .035})`; x.fillRect(rand() * w, rand() * h, 2, 2); }
+    x.fillStyle = "rgba(222,224,228,.62)"; x.font = "600 42px Helvetica"; x.fillText("Li-ion cell", 64, 104); x.font = "22px Helvetica"; ["Rechargeable. Do not bend, pierce or heat.", "Replace only as a complete pack."].forEach((s, i) => x.fillText(s, 64, 150 + i * 34));
+    x.strokeStyle = "rgba(222,224,228,.62)"; x.lineWidth = 5; x.strokeRect(w - 196, 66, 112, 58); x.fillRect(w - 82, 82, 10, 26); x.beginPath(); x.moveTo(w - 172, 95); x.lineTo(w - 144, 95); x.moveTo(w - 126, 95); x.lineTo(w - 98, 95); x.moveTo(w - 112, 81); x.lineTo(w - 112, 109); x.stroke();
+    for (let i = 0; i < 46; i++) x.fillRect(64 + i * 7, h - 118, 1 + (i * 7919 % 4), 54); });
+  const wide = print(1024, 600), tall = print(640, 1376), pouch = std(0x202125, .42, .3), foil = std(0xc9ccd1, .3, .95), flex = std(0x1a1a1c, .5, .05), nickel = std(0xb9bcc0, .28, 1), copper = std(0xc77b45, .34, .95), tape = std(0xe9e9e6, .75, 0);
+  const cell = (x, z, w, d, open) => { const g = new THREE.Group(), top = new THREE.Group(); g.position.set(x, 0, z);
+    g.add(at(plate(w, d, .035, .14, foil, { bev: .008 }), 0, .02, 0));                                     // welded seam around the pouch
+    top.add(plate(w - .28, d - .28, .36, .3, pouch, { bev: .11, low: .05, seg: 8 })); top.add(at(face(w - .62, d - .62, d > w ? tall : wide, { roughness: .42 }), 0, .364, 0));
+    const max = d - .7, fillMat = new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, toneMapped: false, depthWrite: false }); fillMat.userData.most = .5; fillMat.userData.decal = true;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w - .7, .012, 1), fillMat); bar.position.y = .374; bar.renderOrder = 3; bar.userData = { max }; top.add(bar); level.push(bar);
+    g.add(top); pack.add(g);
+    if (!open) return;
+    const sheet = (mat, tabX, tabMat, k) => { const s = new THREE.Group(); s.add(plate(w - .5, d - .5, .045, .12, mat, { bev: .008 })); if (tabMat) { s.add(at(plate(.62, .5, .02, .05, tabMat, { bev: .004 }), tabX, .012, -d / 2 + .1)); s.add(at(plate(w - .5, .16, .05, .05, tabMat, { bev: .006 }), 0, 0, -d / 2 + .33)); } g.add(s); opened.push([s, k, .05]); };
+    const anode = std(0x3d3b3a, .7, .25), cathode = std(0x23262d, .55, .35);
+    sheet(anode, -1.4, copper, 1); sheet(tape, 0, null, 2); sheet(cathode, 1.4, nickel, 3); sheet(tape, 0, null, 4); opened.push([top, 5, 0]); };
+  for (const q of [-1, 1]) { cell(q * 2.3, 3.8, 4.1, 8.1); cell(q * 7.95, 1.72, 6.4, 4); cell(q * 7.95, 5.88, 6.4, 4, q > 0);
+    pack.add(at(plate(.34, 7.6, .05, .08, flex), q * 4.55, .2, 3.4));                                       // cable between the cells
+    for (const z of [1, 2.4, 5.2, 6.6]) { pack.add(at(plate(.5, .42, .03, .06, z % 2 > 1 ? copper : nickel), q * 4.62, .25, z)); }
+    for (const x of [1.5, 3.1]) pack.add(at(plate(.6, .5, .03, .06, x < 2 ? copper : nickel), q * x, .12, -.42));
+    for (const x of [1.4, 3.2]) pack.add(at(plate(.5, .9, .02, .08, tape), q * x, .03, 8.1)); for (const x of [6.4, 9.5]) pack.add(at(plate(.5, .9, .02, .08, tape), q * x, .03, 8.1)); }   // pull tabs that release the glue
+  pack.add(at(plate(9.6, .34, .05, .08, flex), 0, .2, -.36)); pack.add(at(plate(5.6, .8, .08, .1, std(0x173026, .6, .1)), 0, .16, -.86));
+  const small = [], caps = []; for (let i = 0; i < 26; i++) (i % 3 ? caps : small).push([-2.5 + i * .2, .265, i % 2 ? -.66 : -1.08]);
+  instances(pack, new THREE.BoxGeometry(.12, .06, .09), std(0x9a7c55, .55, .05), caps); instances(pack, new THREE.BoxGeometry(.13, .06, .1), std(0x1b1c1e, .5, .1), small);
+  for (const [x, w] of [[-1.5, .7], [-.4, .46], [.35, .46], [1.6, .8]]) pack.add(at(plate(w, .36, .07, .04, std(0x0e0f11, .45, .1)), x, .24, -.87));
+  pack.add(at(plate(1.25, .9, .045, .1, flex), 0, .24, -1.45)); pack.add(at(box(1.1, .05, .34, std(0xd9d4c4, .6, 0)), 0, .3, -1.72)); pack.add(at(box(.94, .02, .14, gold), 0, .335, -1.72));
+}
+pack.scale.set(KX, 1, KZ);
 guts.scale.set(KX, 1, KZ);
 { // unibody top: keyboard, trackpad and ports
   const top = .22, U = 1.9, GAP = .3, VP = 1.86, KW = 14.5 * U - GAP, KH = 6 * VP - GAP, kz = -D / 2 + 1.55 + KH / 2, keys = [], marks = [];
@@ -297,6 +349,7 @@ guts.scale.set(KX, 1, KZ);
   deck.add(at(plate(5.2, .34, .012, .16, seam, { bev: .004 }), 0, top - .068, D / 2 + .035));   // finger notch
   const port = (side, z, len, hgt, m = dark, out = .004) => { const p = plate(hgt, len, .02, hgt / 2 * .98, m, { bev: .003 }); p.rotation.z = -side * Math.PI / 2; deck.add(at(p, side * (OW / 2 - .02 + out), -.03, z)); };
   port(-1, -D / 2 + 2.3, 1.75, .3); port(-1, -D / 2 + 2.3, 1.2, .1, gold, .008); for (const z of [4.6, 6.2]) { port(-1, -D / 2 + z, .9, .27); port(-1, -D / 2 + z, .62, .07, seam, .008); } port(1, -D / 2 + 2.3, .35, .345);
+  for (let i = 0; i < 3; i++) port(-1, -D / 2 + 8.2 + i * .22, .07, .07);   // microphones
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, W * .8, 32), black); bar.rotation.z = Math.PI / 2; deck.add(at(bar, 0, .2, -D / 2 + .04));
 }
 const SW = W - 1, SH = SW / 1.545, screen = document.createElement("canvas"); screen.width = 1280; screen.height = Math.round(1280 / 1.545);
@@ -307,9 +360,11 @@ screenTex.flipY = false;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), exact(new THREE.MeshBasicMaterial({ map: screenTex, transparent: true }))); face.material.userData.decal = true;
   for (let u = face.geometry.attributes.uv, i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i));
   face.rotation.x = Math.PI / 2; face.position.set(0, -.022, D / 2 - .5 - SH / 2); slab.add(face);
+  slab.add(at(plate(OW - .05, OD - .05, .05, 1.25, rubber, { hole: [OW - .17, OD - .17, 1.2], bev: .015 }), 0, -.03, 0));   // soft seal around the screen
+  const lens = cyl(.085, .008, std(0x10131c, .08, .2)); slab.add(at(lens, 0, -.026, D / 2 - .62)); slab.add(at(cyl(.03, .01, std(0x2b3a66, .05, .4)), 0, -.027, D / 2 - .62)); slab.add(at(cyl(.025, .008, std(0x1d3d24, .4, 0)), .32, -.026, D / 2 - .62));   // camera
   slab.position.z = D / 2; lid.add(slab); lid.position.set(0, .26, -D / 2); deck.add(lid);
 }
-for (const g of [rim, guts, deck]) g.traverse(o => { if (o.isMesh && !(o.material.isMeshBasicMaterial)) { o.castShadow = !(o.geometry.type === "PlaneGeometry"); o.receiveShadow = true; } });
+for (const g of [rim, guts, pack, deck]) g.traverse(o => { if (o.isMesh && !(o.material.isMeshBasicMaterial)) { o.castShadow = !(o.geometry.type === "PlaneGeometry"); o.receiveShadow = true; } });
 // Soft contact shadow, worked out as a blurred rectangle.
 const ground = (() => {
   const n = 160, w = W * 1.9, d = D * 1.9, c = document.createElement("canvas"); c.width = c.height = n; const x = c.getContext("2d"), im = x.createImageData(n, n), soft = v => 1 / (1 + Math.exp(-1.7 * v)), edge = (v, a, s) => soft((v + a) / s) * soft((a - v) / s);
@@ -317,7 +372,7 @@ const ground = (() => {
   x.putImageData(im, 0, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = -1; return m;
 })();
 scene.add(ground);
-scene.add(rim, guts, deck);
+scene.add(rim, guts, pack, deck);
 
 /* ---------- simulated layers: every coloured surface comes from the solver ---------- */
 const INFO = ["Aluminium case", "Graphite spreader", "Thermal interface", "Silicon die"];
@@ -368,36 +423,39 @@ function paint(room, lo, hi) {
 /* ---------- views ---------- */
 // y: layer base heights, h: drawn thickness, both exaggerated so that thin layers can be seen
 const VIEWS = {
-  whole: { name: "Whole Mac", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, deck: .52, open: 1.92, solid: 1, inside: 1, cam: [-.5, 1.2, 84], look: [0, 7.6, -3] },
-  exploded: { name: "Exploded", y: [0, 4.4, 7, 8.8], h: [.4, .3, .22, .5], guts: 18, deck: 30, open: 1.92, solid: 0, inside: 1, cam: [-.5, 1.14, 86], look: [0, 7.6, 0] },
-  cutaway: { name: "Cutaway", y: [0, 1.5, 2.4, 2.9], h: [1.5, .9, .5, 1.3], guts: 14, deck: 24, open: 1.92, solid: 0, inside: 0, cut: true, cam: [-.16, 1.27, 27], look: [.6, 1.7, -4.6] },
-  underside: { name: "Underside", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, deck: .52, open: 0, solid: 1, inside: 1, cam: [-.4, 2.3, 64], look: [0, .4, 0] },
+  whole: { name: "Whole Mac", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, pack: .3, deck: .52, open: 1.92, solid: 1, inside: 1, cells: 1, apart: 0, cam: [-.5, 1.2, 84], look: [0, 7.6, -3] },
+  exploded: { name: "Exploded", y: [0, 4.4, 7, 8.8], h: [.4, .3, .22, .5], guts: 22.5, pack: 18, deck: 30, open: 1.92, solid: 0, inside: 1, cells: 1, apart: 0, cam: [-.5, 1.14, 96], look: [0, 9.6, 0] },
+  cutaway: { name: "Cutaway", y: [0, 1.5, 2.4, 2.9], h: [1.5, .9, .5, 1.3], guts: 14, pack: 12, deck: 24, open: 1.92, solid: 0, inside: 0, cells: 0, apart: 0, cut: true, cam: [-.16, 1.27, 27], look: [.6, 1.7, -4.6] },
+  underside: { name: "Underside", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, pack: .3, deck: .52, open: 0, solid: 1, inside: 1, cells: 1, apart: 0, cam: [-.4, 2.3, 64], look: [0, .4, 0] },
+  battery: { name: "Battery", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: 16, pack: 0, deck: 30, open: 1.92, solid: 0, inside: 0, cells: 1, apart: 1, only: true, cam: [-.36, .92, 44], look: [.2, 2.1, 3.2] },
 };
 let view = VIEWS.exploded, now = null, orbit = { th: -.55, ph: 1.2, r: 66, look: [0, 6, -3] }, moved = false;
 const copy = v => ({ ...v, y: [...v.y], h: [...v.h] });
 function setView(key, jump) {
-  view = VIEWS[key]; moved = false; if (typeof busyUntil !== "undefined") lively(1800); if (jump || !now) { now = copy(view); [orbit.th, orbit.ph, orbit.r] = view.cam; orbit.look = [...view.look]; }
+  view = VIEWS[key]; moved = false; $("scale").hidden = !!view.only; if (view.only) readBattery(); if (typeof busyUntil !== "undefined") lively(1800); if (jump || !now) { now = copy(view); [orbit.th, orbit.ph, orbit.r] = view.cam; orbit.look = [...view.look]; }
   document.querySelectorAll("#views button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === key));
 }
 for (const [k, v] of Object.entries(VIEWS)) $("views").append(el("button", { "data-v": k, on: { click: () => setView(k) } }, v.name));
 const allMats = g => { const s = new Set(); g.traverse(o => o.material && s.add(o.material)); return [...s]; };
 // deck and guts fade separately, so they need their own copies of shared materials
-for (const g of [guts, deck]) { const own = new Map(); g.traverse(o => { if (!o.material) return; if (!own.has(o.material)) { const c = o.material.clone(); c.onBeforeCompile = o.material.onBeforeCompile; own.set(o.material, c); } o.material = own.get(o.material); }); }
+for (const g of [guts, pack, deck]) { const own = new Map(); g.traverse(o => { if (!o.material) return; if (!own.has(o.material)) { const c = o.material.clone(); c.onBeforeCompile = o.material.onBeforeCompile; own.set(o.material, c); } o.material = own.get(o.material); }); }
 { let n = 3; lid.traverse(o => o.renderOrder = n++); for (const o of deck.children) if (o !== lid) o.renderOrder = n++; }   // while fading, draw back to front
-const deckMats = allMats(deck), gutMats = allMats(guts);
+const deckMats = allMats(deck), gutMats = allMats(guts), packMats = allMats(pack), PARTS = ["guts", "pack", "deck", "open", "solid", "inside", "cells", "apart"];
 let moving = true;   // shadows are redrawn only while parts move
 function pose(dt) {
-  moving = ["guts", "deck", "open", "solid", "inside"].some(k => Math.abs(now[k] - view[k]) > .002) || now.y.some((v, i) => Math.abs(v - view.y[i]) > .002);
+  moving = PARTS.some(k => Math.abs(now[k] - view[k]) > .002) || now.y.some((v, i) => Math.abs(v - view.y[i]) > .002);
   const f = calm ? 1 : 1 - Math.exp(-dt * 4.2);
-  for (const k of ["guts", "deck", "open", "solid", "inside"]) now[k] = mix(now[k], view[k], f);
+  for (const k of PARTS) now[k] = mix(now[k], view[k], f);
   for (let i = 0; i < 4; i++) { now.y[i] = mix(now.y[i], view.y[i], f); now.h[i] = mix(now.h[i], view.h[i], f); }
-  if (!moved) { const zoom = Math.max(1, 1.25 / ((holder.clientWidth - inset.l - inset.r) / Math.max(1, holder.clientHeight - inset.t - inset.b))); orbit.th = mix(orbit.th, view.cam[0], f); orbit.ph = mix(orbit.ph, view.cam[1], f); orbit.r = mix(orbit.r, view.cam[2] * zoom * (BOOT.embedded ? holder.clientHeight / Math.max(200, holder.clientHeight - inset.t - inset.b) * (view.cut ? 1.3 : .8) : 1), f); }
+  if (!moved) { const zoom = Math.max(1, 1.25 / ((holder.clientWidth - inset.l - inset.r) / Math.max(1, holder.clientHeight - inset.t - inset.b))); orbit.th = mix(orbit.th, view.cam[0], f); orbit.ph = mix(orbit.ph, view.cam[1], f); orbit.r = mix(orbit.r, view.cam[2] * zoom * (BOOT.embedded ? holder.clientHeight / Math.max(200, holder.clientHeight - inset.t - inset.b) * (view.cut ? 1.3 : view.only ? 1.12 : .8) : 1), f); }
   orbit.look = orbit.look.map((v, i) => mix(v, view.look[i], f));
-  heat.forEach((m, i) => { m.visible = !view.cut; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
+  heat.forEach((m, i) => { m.visible = !view.cut && !view.only; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
   heatCut.forEach((m, i) => { m.visible = !!view.cut; m.position.y = now.y[i]; m.scale.y = now.h[i]; });
-  rim.visible = !view.cut; rim.position.y = now.y[0]; rim.scale.y = now.h[0] / .24; ground.position.y = now.y[0] - .13;
-  guts.position.y = now.guts; deck.position.y = now.deck; lid.rotation.x = -now.open;
-  for (const [g, mats, o] of [[deck, deckMats, now.solid], [guts, gutMats, now.inside]]) { g.visible = o > .02; for (const m of mats) { const d = m.userData.decal; m.opacity = o; m.transparent = d || o < .99; m.depthWrite = !d && o > .5; } }
+  rim.visible = !view.cut && !view.only; rim.position.y = now.y[0]; rim.scale.y = now.h[0] / .24; ground.position.y = now.y[0] - .13;
+  guts.position.y = now.guts; pack.position.y = now.pack; for (const [o, k, y] of opened) { o.position.y = y + now.apart * k * 1.25; if (k < 5) o.visible = now.apart > .02; }
+  const charge = state.battery?.charge; for (const b of level) { b.visible = charge > 0 && now.apart > .3; const long = b.userData.max * clamp((charge || 0) / 100, 0, 1); b.scale.z = Math.max(.01, long); b.position.z = (b.userData.max - long) / 2; b.material.color.set(charge <= 20 ? 0xff9f0a : 0x34c759); }
+  deck.position.y = now.deck; lid.rotation.x = -now.open;
+  for (const [g, mats, o] of [[deck, deckMats, now.solid], [guts, gutMats, now.inside], [pack, packMats, now.cells]]) { g.visible = o > .02 && (g === deck || now.solid < .98); for (const m of mats) { const d = m.userData.decal; m.opacity = o * (m.userData.most || 1); m.transparent = d || o < .99; m.depthWrite = !d && o > .5; } }
   const s = Math.sin(orbit.ph); cam.position.set(orbit.look[0] + orbit.r * s * Math.sin(orbit.th), orbit.look[1] + orbit.r * Math.cos(orbit.ph), orbit.look[2] + orbit.r * s * Math.cos(orbit.th)); cam.lookAt(...orbit.look);
 }
 { // drag to turn, wheel or pinch to zoom, hover to read a temperature
@@ -415,7 +473,7 @@ let hover = null; const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
 function probe() {
   const box = $("probe"); if (!hover) { box.hidden = true; return; }
   pt.set(hover[0] / holder.clientWidth * 2 - 1, 1 - hover[1] / holder.clientHeight * 2); ray.setFromCamera(pt, cam);
-  const solid = [...(view.cut ? heatCut : heat), ...(now.solid > .5 ? [deck] : []), ...(now.inside > .5 ? [guts] : [])];
+  const solid = [...(view.only ? [] : view.cut ? heatCut : heat), ...(now.solid > .5 ? [deck] : []), ...(now.inside > .5 ? [guts, pack] : [])];
   const h = ray.intersectObjects(solid, true)[0];
   if (!h || !h.object.userData.temp) { box.hidden = true; return; }
   const t = h.object.userData.temp; box.textContent = `${layerName(h.object.userData.li)}: ${num((t[h.face.a] + t[h.face.b] + t[h.face.c]) / 3)} °C`;
@@ -424,16 +482,26 @@ function probe() {
 
 /* ---------- labels ---------- */
 const layerName = i => i === 2 ? state.model.tims[state.tim].name : INFO[i];
-const tags = [0, 1, 2, 3, 4].map(() => { const n = el("div", { className: "tag3" }, el("b"), el("span")); $("tags").append(n); return n; });
+const tags = Array.from({ length: 9 }, () => { const n = el("div", { className: "tag3" }, el("b"), el("span")); $("tags").append(n); return n; });
 const v3 = new THREE.Vector3();
+function spots() {   // [title, text, x, y, z, 1 to sit on the left] for every label in this view
+  if (view.only) { const b = state.battery, x = 11.2 * KX, z = 5.88 * KZ, lift = k => now.pack + .05 + now.apart * k * 1.25; if (now.apart < .6) return [];
+    return [b && [`${b.charge}% charged`, b.charging ? "Charging now" : b.plugged_in ? "Plugged in, not charging" : "Running on battery", -11.2 * KX, .4, 1.2, 1],
+      b && [b.health == null ? "Charge cycles" : `${b.health}% health`, `${b.cycles} of ${b.rated} cycles`, -11.2 * KX, .4, 4.4, 1], state.batteryC != null && ["Temperature", `${num(state.batteryC)} °C, measured`, -11.2 * KX, .4, 7.4, 1],
+      ["Controller board", "Measures charge, protects the cells", -2.8 * KX, .3, -1, 1], ["One cell, opened up", "An illustration, not to scale", x, lift(5) + .3, z],
+      ["Separator", "Keeps the two sides apart", x, lift(4), z], ["Cathode", "Holds the lithium when empty", x, lift(3), z], ["Anode, on copper", "Holds the lithium when full", x, lift(1), z]].filter(Boolean); }
+  if (view.solid >= .5) return [];
+  const dz = wz(MAC.y), half = [W / 2, MAC.sw / 20, .63, .63], z = view.cut ? dz : 0, zs = [6, dz, dz, dz];
+  const list = half.map((x, i) => { let lo = Infinity, hi = -Infinity; for (let k = geo.start[i]; k < geo.start[i + 1]; k++) { lo = Math.min(lo, rise[k]); hi = Math.max(hi, rise[k]); } lo += state.room; hi += state.room;
+    return [layerName(i), hi - lo < .15 ? `${num(hi)} °C` : `${num(lo)} to ${num(hi)} °C`, view.cut ? [7.4, 6.4, .7, .7][i] : x, now.y[i] + now.h[i] / 2, view.cut ? z : zs[i]]; });
+  if (now.inside > .5) list.push(["Logic board", "Not in the heat model", 13.8 * KX, now.guts + .2, -4], ["Battery", "Not in the heat model", 11.2 * KX, now.pack + .3, 4]);
+  return list;
+}
 function placeTags() {
-  const show = view.solid < .5, dz = wz(MAC.y), half = [W / 2, MAC.sw / 20, .63, .63, 13.8 * KX], z = view.cut ? dz : 0, zs = [6, dz, dz, dz, -2], h = holder.clientHeight, w = holder.clientWidth;
-  const spots = tags.map((n, i) => { const on = show && (i < 4 || now.inside > .5); n.hidden = !on; if (!on) return null;
-    const y = i < 4 ? now.y[i] + now.h[i] / 2 : now.guts + .2; v3.set(view.cut ? [7.4, 6.4, .7, .7][i] : half[i], y, view.cut ? z : zs[i]).project(cam);
-    n.firstChild.textContent = i < 4 ? layerName(i) : "Logic board and batteries";
-    let s = "Not in the heat model"; if (i < 4) { let lo = Infinity, hi = -Infinity; for (let k = geo.start[i]; k < geo.start[i + 1]; k++) { lo = Math.min(lo, rise[k]); hi = Math.max(hi, rise[k]); } lo += state.room; hi += state.room; s = hi - lo < .15 ? `${num(hi)} °C` : `${num(lo)} to ${num(hi)} °C`; }
-    n.lastChild.textContent = s; return { n, x: (v3.x + 1) / 2 * w + 10, y: (1 - v3.y) / 2 * h - 21 }; }).filter(Boolean).sort((a, b) => a.y - b.y);
-  spots.forEach((s, i) => { if (i) s.y = Math.max(s.y, spots[i - 1].y + 48); s.x = clamp(s.x, inset.l + 6, w - inset.r - s.n.offsetWidth - 6); s.n.style.transform = `translate(${s.x}px,${s.y}px)`; });
+  const h = holder.clientHeight, w = holder.clientWidth, list = spots(), placed = [];
+  tags.forEach((n, i) => { n.hidden = i >= list.length; if (n.hidden) return; const [a, b, x, y, z, left] = list[i]; n.firstChild.textContent = a; n.lastChild.textContent = b; v3.set(x, y, z).project(cam);
+    const wide = n.offsetWidth; placed.push({ n, wide, x: clamp((v3.x + 1) / 2 * w + (left ? -10 - wide : 10), inset.l + 6, w - inset.r - wide - 6), y: (1 - v3.y) / 2 * h - 21 }); });
+  placed.sort((a, b) => a.y - b.y).forEach((s, i) => { for (const o of placed.slice(0, i)) if (s.x < o.x + o.wide + 6 && o.x < s.x + s.wide + 6) s.y = Math.max(s.y, o.y + 48); s.n.style.transform = `translate(${s.x}px,${s.y}px)`; });
 }
 
 /* ---------- heat path: dots per watt, following the route heat takes ---------- */
@@ -441,7 +509,7 @@ const DOTS = 160, dots = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 8
 dots.frustumCulled = false; scene.add(dots);
 let flowClock = 0;
 function flow(dt) {
-  const on = state.flow && view.solid < .5 && state.watts > .3; dots.visible = on; if (!on) return;
+  const on = state.flow && !view.only && view.solid < .5 && state.watts > .3; dots.visible = on; if (!on) return;
   if (!calm) flowClock += dt * .16;
   const n = Math.min(DOTS, Math.round(state.watts * 8)), cx = wx(MAC.x), cz = wz(MAC.y), y = now.y, h = now.h;
   for (let i = 0; i < DOTS; i++) { const s = seeds[i], u = (s.p + flowClock) % 1, sx = Math.cos(s.a) * s.d, sz = Math.sin(s.a) * s.d;
@@ -502,6 +570,7 @@ async function pollNow(L) {
   if (!document.hidden) try {   // the sensors rest while nobody is looking
     const q = await api("now"); if (!mine()) return;
     if (q.testing) { BOOT.live = true; pick("live"); return; }
+    state.batteryC = q.battery_c;
     if (q.die_c != null) {
       const t = (performance.now() - L.t0) / 1000, dt = t - L.last, first = !L.a; L.last = t; follow(state.model.tims.paste, L, q.die_c, q.system_w, dt);
       // The other materials get the same power, to show what they would do right now.
@@ -517,6 +586,14 @@ const rowsOf = s => s.mode === "now" ? s.hist.map(r => [r[0], r[1 + TIMS.indexOf
 const measuredNow = s => s.mode === "replay" ? s.run.die[s.idx] : s.mode !== "sandbox" && s.hist.length ? s.hist[s.hist.length - 1].at(-1) : null;
 const chipNow = s => s.mode === "now" && !s.live.all ? null : s.room + chipRise(s.model.tims[s.tim], (s.mode === "now" && s.live.all || s.a)[s.tim]);
 const sources = () => [...(BOOT.now && BOOT.token && !BOOT.live ? [["now", "Live, This Mac"]] : []), ["sandbox", "Try It Yourself"], ...(BOOT.live ? [["live", "Live Test"]] : []), ...state.runs.map(r => [String(r.id), runTitle(r)])];
+
+/* ---------- battery: real charge, health and cycles for the Battery view ---------- */
+let batteryTimer = 0;
+async function readBattery() {
+  clearTimeout(batteryTimer); if (!BOOT.now || !BOOT.token || !view.only) return;
+  if (!document.hidden) try { const b = await api("battery"); if (b.present) state.battery = b; if (!BOOT.live && state.mode !== "now") state.batteryC = (await api("now")).battery_c; lively(400); } catch { /* the model still works without numbers */ }
+  clearTimeout(batteryTimer); batteryTimer = setTimeout(readBattery, 30000);
+}
 
 /* ---------- panel ---------- */
 const R = {}, runTitle = r => `${r.label} (test ${r.id})`;
@@ -623,7 +700,7 @@ function frame(ms) {
     state.top = mix(state.top, top, calm ? 1 : .08);
     pose(dt); paint(state.room, state.room, state.top); flow(dt);
     if (ms - slow > 120) { slow = ms; const die = readouts(); drawChart(); if (now.solid > .1 && ms - lcd > 480) { lcd = ms; drawScreen(die); } $("lo").textContent = `${num(state.room, 0)} °C`; $("hi").textContent = `${num(state.top, 0)} °C`; if (BOOT.embedded) { const q = clamp(Math.round((die - 20) / 85 * 255), 30, 235) * 3; document.documentElement.style.setProperty("--heat", `rgb(${[0, 1, 2].map(i => Math.round(LUT[q + i] * 255))})`); } probe(); if (BOOT.embedded) publish(die); }
-    ground.visible = !view.cut; gl.shadowMap.needsUpdate = moving || shadowsDue-- > 0; if (moving) { shadowsDue = 2; lively(200); } placeTags(); gl.render(scene, cam);
+    ground.visible = !view.cut && !view.only; gl.shadowMap.needsUpdate = moving || shadowsDue-- > 0; if (moving) { shadowsDue = 2; lively(200); } placeTags(); gl.render(scene, cam);
   }
   requestAnimationFrame(frame);
 }
@@ -634,6 +711,7 @@ function frame(ms) {
   catch (e) { tell({ failed: e.message }); $("panel").replaceChildren(el("h1", {}, "The 3D view could not start"), el("p", { style: "margin-top:8px" }, e.message)); return; }
   useSet("assumed"); setView(calm ? "exploded" : "whole", true); orbit.r *= Math.max(1, 1.25 / cam.aspect); drawPanel(); requestAnimationFrame(frame);
   const want = new URLSearchParams(location.search).get("run"); if (BOOT.live) pick("live"); else if (!want && BOOT.now && BOOT.token) pick("now"); else if (want && state.runs.some(r => String(r.id) === want)) pick(want);
+  const first = new URLSearchParams(location.search).get("view"); if (Object.hasOwn(VIEWS, first ?? "")) { setView(first, true); orbit.r *= Math.max(1, 1.25 / cam.aspect); return; }
   if (!calm) setTimeout(() => { if (!moved && view === VIEWS.whole) setView("exploded"); }, 1800);
 })();
 /* ---------- bridge to the Mac app's native controls ---------- */

@@ -463,7 +463,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
                           @"inspector": @[@"Inspector", @"sidebar.right", @"toggleControls:", @"Show or hide the 3D controls"],
                           @"export": @[@"Export Report", @"square.and.arrow.up", @"exportReport:", @"Save this report as a file"]};
     if ([ident isEqual:@"views"]) {
-        NSSegmentedControl *views = [NSSegmentedControl segmentedControlWithLabels:@[@"Whole", @"Exploded", @"Cutaway", @"Underside"]
+        NSSegmentedControl *views = [NSSegmentedControl segmentedControlWithLabels:@[@"Whole", @"Exploded", @"Cutaway", @"Underside", @"Battery"]
             trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(viewChanged:)];
         views.accessibilityLabel = @"3D view";
         if (flag) _views = views;  // the customization sheet asks for its own copies
@@ -535,7 +535,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     [view addItem:NSMenuItem.separatorItem];
     NSMenu *angles = [[NSMenu alloc] initWithTitle:@"3D View"];
     [view addItemWithTitle:@"3D View" action:nil keyEquivalent:@""].submenu = angles;
-    [@[@"Whole Mac", @"Exploded", @"Cutaway", @"Underside"] enumerateObjectsUsingBlock:^(NSString *t, NSUInteger i, BOOL *) {
+    [@[@"Whole Mac", @"Exploded", @"Cutaway", @"Underside", @"Battery"] enumerateObjectsUsingBlock:^(NSString *t, NSUInteger i, BOOL *) {
         NSMenuItem *m = add(angles, t, @selector(menuView:), [NSString stringWithFormat:@"%lu", i + 1]);
         m.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption; m.tag = i; m.target = self;
     }];
@@ -704,6 +704,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     NSInteger run = [d[@"run"] respondsToSelector:@selector(integerValue)] ? [d[@"run"] integerValue] : 0;
     [self selectKind:KindTwin run:0];
     if (run) [self load:[NSString stringWithFormat:@"twin?embedded&run=%ld", (long)run] title:@"3D Model"];
+    else if ([d[@"view"] isEqual:@"battery"]) [self load:@"twin?embedded&view=battery" title:@"3D Model"];
 }
 - (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
     NSURL *u = a.request.URL;
@@ -771,13 +772,13 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     _clock.stringValue = [NSString stringWithFormat:@"%ld:%02ld", (long)(t / 60), (long)(t % 60)];
     NSInteger speed = [s[@"speed"] integerValue];
     [_speed selectItemAtIndex:speed >= 100 ? 2 : speed >= 20 ? 1 : 0];
-    NSUInteger v = [@[@"whole", @"exploded", @"cutaway", @"underside"] indexOfObject:s[@"view"] ?: @""];
+    NSUInteger v = [@[@"whole", @"exploded", @"cutaway", @"underside", @"battery"] indexOfObject:s[@"view"] ?: @""];
     if (v != NSNotFound) _views.selectedSegment = v;
 }
 - (void)playPressed:(id)s { if ([_mode isEqual:@"sandbox"]) [self act:@"restart" value:nil]; else [self act:@"play" value:@(!_playing)]; }
 - (void)scrubbed:(id)s { [self act:@"seek" value:@(_scrub.doubleValue)]; }
 - (void)speedChanged:(id)s { [self act:@"speed" value:@[@1, @20, @100][_speed.indexOfSelectedItem]]; }
-- (void)showAngle:(NSInteger)i { if (i >= 0 && i < 4) [self act:@"view" value:@[@"whole", @"exploded", @"cutaway", @"underside"][i]]; }
+- (void)showAngle:(NSInteger)i { if (i >= 0 && i < 5) [self act:@"view" value:@[@"whole", @"exploded", @"cutaway", @"underside", @"battery"][i]]; }
 - (void)viewChanged:(id)s { [self showAngle:_views.selectedSegment]; }
 - (void)menuView:(NSMenuItem *)m { _views.selectedSegment = m.tag; [self showAngle:m.tag]; }
 - (void)toggleControls:(id)s {

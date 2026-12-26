@@ -39,6 +39,8 @@ air cooling the bottom. Chip power heats the die. The rest of the Mac's power wa
   temperature, then lets that heat spread. So the chip temperature is measured, the chip power is an
   estimate, and the other layers are simulated. Replaying two recordings of a 15-inch M5 Air, the power
   estimate averaged about 1 W too high under load. It assumes the room temperature of the test it was tuned on.
+- The **Battery** view shows the real charge, health, cycles and battery temperature. The pack, its cells and the
+  layers inside the opened cell are an illustration, and no heat is solved in them.
 - The default is a 15-inch Air. For a 13-inch, use `python3 -m telemetry --size 13 app`.
 - **Touching the case** joins the spreader to the bottom lid, as a thermal pad would. **Air gap**
   separates them by 1.25 mm of still air, as thermal-mod guides describe stock Airs. That model
