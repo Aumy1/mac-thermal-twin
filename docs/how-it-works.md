@@ -6,6 +6,7 @@
     native/cpu_stress.cpp        CPU load: threads and duty cycle
     native/gpu_stress.mm         GPU load (Metal)
     telemetry/                   powermetrics parser, schedule, safety, storage, CLI
+    telemetry/battery.py         battery health, cycles and use per day (ioreg and pmset, no sudo)
     tests/                       automated tests; fakes.py stands in for the Mac
     docs/requirements.md         requirements-to-tests matrix
     thermal/network.py           RC network and RK4 solver

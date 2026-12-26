@@ -14,6 +14,7 @@ It heats the Mac in a controlled way, records how the chip responds, and solves 
 - **Heat tests** that load the CPU or GPU, then record power, temperature and clock speed as the Mac heats and cools
 - **A 3D model** you can turn, take apart and cut open, following your Mac live or replaying your own test
 - **A report** on how much the chip slowed down and its thermal resistance
+- **Battery health**, charge cycles and how much you use per day
 - **Before and after** comparison, for example after adding thermal pads
 
 | | |
@@ -75,7 +76,7 @@ More in [how it works](docs/how-it-works.md).
 
 ## Checked against known answers
 
-`make test` runs 80 tests. They compare the solver with Newton's law of cooling, the exact series for a thick slab, hand calculations and a separate 2D solver, and check that heat in equals heat out. Each requirement is matched to its tests in the [traceability matrix](docs/requirements.md).
+`make test` runs 86 tests. They compare the solver with Newton's law of cooling, the exact series for a thick slab, hand calculations and a separate 2D solver, and check that heat in equals heat out. Each requirement is matched to its tests in the [traceability matrix](docs/requirements.md).
 
 ## Limits
 

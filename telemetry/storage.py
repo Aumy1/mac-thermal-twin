@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS sensor_readings (
 CREATE TABLE IF NOT EXISTS events (
     run_id INTEGER NOT NULL REFERENCES runs(id), t_s REAL NOT NULL,
     event TEXT NOT NULL, detail TEXT);
+CREATE TABLE IF NOT EXISTS battery_days (
+    day TEXT PRIMARY KEY, cycles INTEGER, health INTEGER, used INTEGER);
 """
 
 
@@ -53,6 +55,18 @@ class Store:
 
     def close(self) -> None:
         self.db.close()
+
+    def save_battery_day(self, day: str, cycles: Optional[int] = None, health: Optional[int] = None,
+                         used: Optional[int] = None) -> None:
+        """New values replace old ones, but use never shrinks: macOS drops the start of its log first."""
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO battery_days (day) VALUES (?)", (day,))
+            self.db.execute("UPDATE battery_days SET cycles = COALESCE(?, cycles), health = COALESCE(?, health), "
+                            "used = CASE WHEN ? IS NULL THEN used ELSE MAX(COALESCE(used, 0), ?) END WHERE day = ?",
+                            (cycles, health, used, used, day))
+
+    def battery_days(self) -> list:
+        return [dict(r) for r in self.db.execute("SELECT day, cycles, health, used FROM battery_days ORDER BY day")]
 
     def start_run(self, label: str, utc: str, ambient_c: Optional[float], config: dict) -> int:
         with self.db:

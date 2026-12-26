@@ -34,6 +34,7 @@
 | REQ-28 | Mac app: power comes through the macOS admin dialog, and failures show the real reason | `telemetry/desktop.py` | `test_req28_*` |
 | REQ-29 | Mac app: live readings on demand, and nothing outlives the app | `telemetry/app.py` | `test_req29_*` |
 | REQ-30 | 3D view follows the Mac live, without a password: chip power is found from the measured temperature | `ui/twin.html` | `test_req30_*` |
+| REQ-31 | Battery health, cycles and use per day, saved for longer than macOS keeps them | `telemetry/battery.py` | `test_req31_*` |
 
 Not covered by automated tests, because they need the real Mac: live sensor values, the GPU load
 and the native window (`macos/ThermalCheckup.mm`). `doctor`, `probe` and a `smoke` run check those by hand.

@@ -18,6 +18,7 @@ from thermal.stack import mac
 from thermal.fit import FitError
 from thermal.twin3d import EngineError, calibrate, gap_stack, view_model
 
+from .battery import BatteryTracker
 from .checkup import build_report, compare, twin_run
 from .control import PROFILES
 from .runner import BIN, ROOT, Config, Load, LineSource, TelemetryError, run_test
@@ -106,6 +107,7 @@ class Session:
                  recorder: Callable[..., int] = run_test, config: type = Config) -> None:
         self.config = config
         self.monitor = Monitor()
+        self.battery = BatteryTracker(lambda: Store(self.db), self.running)
         self.db, self.machine, self.demo, self.recorder = db, machine, demo, recorder
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
@@ -241,6 +243,24 @@ class Session:
         with self.live_lock:
             return self._kept("live_model.json", repr([(r["id"], r["started_utc"], r["n"]) for r in runs]), build)
 
+    def battery_report(self) -> dict:
+        if self.demo:
+            return {"present": False}
+        threading.Thread(target=self.refresh_battery, args=(600,), daemon=True).start()
+        return self.battery.report()
+
+    def refresh_battery(self, every_s: float = 0) -> None:
+        try:
+            self.battery.refresh(every_s)
+        except Exception:
+            log.exception("could not read the battery history")
+
+    def track_battery(self) -> None:
+        """While the app is open, save the battery history a few times a day."""
+        while True:
+            self.refresh_battery()
+            time.sleep(6 * 3600)
+
     def warm_up(self) -> None:
         """Prepare the 3D view when the app opens, not in the middle of a test."""
         try:
@@ -324,6 +344,8 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
                     return self._json(session.status(int(parts[2])))
                 if method == "GET" and parts == ["api", "now"]:
                     return self._json({**session.monitor.read(), "testing": session.running()})
+                if method == "GET" and parts == ["api", "battery"]:
+                    return self._json(session.battery_report())
                 if method == "GET" and parts == ["api", "runs"]:
                     return self._json(session.runs())
                 if method == "GET" and parts[:2] == ["api", "run"] and len(parts) == 3:

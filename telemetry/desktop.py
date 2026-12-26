@@ -74,6 +74,7 @@ def serve_desktop(db: Path, machine: dict) -> int:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(json.dumps({"port": server.server_address[1], "token": server.token}), flush=True)
     threading.Thread(target=session.warm_up, daemon=True).start()
+    threading.Thread(target=session.track_battery, daemon=True).start()
     try:
         while sys.stdin.buffer.read(1024):
             pass

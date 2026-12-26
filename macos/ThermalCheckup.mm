@@ -6,7 +6,7 @@
 
 static const CGFloat PanelWidth = 276;
 
-typedef NS_ENUM(NSInteger, Kind) { KindHeader, KindNow, KindTwin, KindCompare, KindLive, KindRun };
+typedef NS_ENUM(NSInteger, Kind) { KindHeader, KindNow, KindTwin, KindCompare, KindBattery, KindLive, KindRun };
 
 @interface Row : NSObject
 @property Kind kind;
@@ -486,7 +486,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     if (action == @selector(stopTest:)) return _testing;
     if (action == @selector(exportReport:)) return _current.kind == KindRun;
     if (action == @selector(toggleControls:) || action == @selector(menuView:)) return _current.kind == KindTwin;
-    if (action == @selector(goNow:) || action == @selector(goTwin:) || action == @selector(goCompare:)) return _backend.base != nil;
+    if (action == @selector(goNow:) || action == @selector(goTwin:) || action == @selector(goCompare:) || action == @selector(goBattery:)) return _backend.base != nil;
     return YES;
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
@@ -531,6 +531,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     add(view, @"Now", @selector(goNow:), @"1").target = self;
     add(view, @"3D Model", @selector(goTwin:), @"2").target = self;
     add(view, @"Compare", @selector(goCompare:), @"3").target = self;
+    add(view, @"Battery", @selector(goBattery:), @"4").target = self;
     [view addItem:NSMenuItem.separatorItem];
     NSMenu *angles = [[NSMenu alloc] initWithTitle:@"3D View"];
     [view addItemWithTitle:@"3D View" action:nil keyEquivalent:@""].submenu = angles;
@@ -555,6 +556,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
 - (void)goNow:(id)s { [self selectKind:KindNow run:0]; }
 - (void)goTwin:(id)s { [self selectKind:KindTwin run:0]; }
 - (void)goCompare:(id)s { [self selectKind:KindCompare run:0]; }
+- (void)goBattery:(id)s { [self selectKind:KindBattery run:0]; }
 - (void)showData:(id)s { [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:_dataFolder]]; }
 - (void)showLog:(id)s { [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:[_dataFolder stringByAppendingPathComponent:@"app.log"]]]; }
 
@@ -566,6 +568,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     [r addObject:[Row kind:KindNow title:@"Now" detail:nil symbol:@"thermometer"]];
     [r addObject:[Row kind:KindTwin title:@"3D Model" detail:nil symbol:@"cube.transparent"]];
     [r addObject:[Row kind:KindCompare title:@"Compare" detail:nil symbol:@"arrow.left.arrow.right"]];
+    [r addObject:[Row kind:KindBattery title:@"Battery" detail:nil symbol:@"battery.100"]];
     if (_testing || _runs.count) [r addObject:[Row kind:KindHeader title:@"Tests" detail:nil symbol:nil]];
     if (_testing) [r addObject:[Row kind:KindLive title:@"Current Test" detail:_progress ?: @"Starting" symbol:@"waveform.path.ecg"]];
     NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new], *isoMs = [NSISO8601DateFormatter new];
@@ -654,6 +657,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     switch (_current.kind) {
         case KindTwin: path = _current.runID ? [NSString stringWithFormat:@"twin?embedded&run=%ld", (long)_current.runID] : @"twin?embedded"; break;
         case KindCompare: path = @"?embedded#compare"; break;
+        case KindBattery: path = @"?embedded#battery"; break;
         case KindLive: path = @"?embedded#live"; break;
         case KindRun: path = [NSString stringWithFormat:@"?embedded#run/%ld", (long)_current.runID]; break;
         default: break;
