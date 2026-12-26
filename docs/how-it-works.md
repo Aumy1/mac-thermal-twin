@@ -41,7 +41,7 @@ air cooling the bottom. Chip power heats the die. The rest of the Mac's power wa
   estimate averaged about 1 W too high under load. It assumes the room temperature of the test it was tuned on.
 - The **Battery** view shows the real charge, health, cycles and battery temperature. The pack, its cells and the
   layers inside the opened cell are an illustration, and no heat is solved in them.
-- The default is a 15-inch Air. For a 13-inch, use `python3 -m telemetry --size 13 app`.
+- The app picks the 13 or 15-inch case from the Mac's model number. To choose: `python3 -m telemetry --size 13 app`.
 - **Touching the case** joins the spreader to the bottom lid, as a thermal pad would. **Air gap**
   separates them by 1.25 mm of still air, as thermal-mod guides describe stock Airs. That model
   leaves out heat leaving through the board and keyboard side, and it is far too hot: a real 15-inch

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from thermal.stack import SIZES, use_size
+from thermal.stack import SIZES, size_of, use_size
 
 from .analysis import summarize
 from .app import Session, report_html, serve, twin_html
@@ -106,7 +106,7 @@ def cmd_probe(args) -> int:
     print(f"{'source':7}{'sensor':34}{'idle C':>8}{'load C':>8}{'change':>8}")
     for d, (s, n), a, b in rows:
         print(f"{s:7}{n:34}{a:8.1f}{b:8.1f}{d:+8.1f}")
-    print("\nDie sensors (Tp, Te, Tg, MTR, tdie) should be near the top. If one of them never moves,\n"
+    print("\nDie sensors (Tp, Te, Tf, Tg, MTR, tdie) should be near the top. If one of them never moves,\n"
           "leave it out with: run --exclude NAME. Slow sensors near room temperature are\n"
           "candidates for the case. Tg sensors move less here because this load is CPU only.")
     return 0
@@ -300,7 +300,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = argparse.ArgumentParser(prog="telemetry", description=__doc__)
     p.add_argument("--db", type=Path, default=DB)
-    p.add_argument("--size", choices=SIZES, default="15", help="MacBook Air size in inches")
+    p.add_argument("--size", choices=SIZES, help="MacBook Air size in inches (default: this Mac's)")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="check that this Mac is ready").set_defaults(fn=cmd_doctor)
     q = sub.add_parser("probe", help="see which sensors respond to load")
@@ -341,7 +341,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    use_size(args.size)
+    use_size(args.size or size_of(sh("sysctl", "-n", "hw.model")))
     try:
         return args.fn(args)
     except (TelemetryError, LookupError) as exc:
