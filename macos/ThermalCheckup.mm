@@ -78,7 +78,7 @@ static NSView *GlassView(NSView *content, CGFloat radius) {
 
 @implementation Inspector {
     NSPopUpButton *_source, *_contact, *_model;
-    NSTextField *_die, *_measured, *_difference, *_case, *_watts, *_power, *_note;
+    NSTextField *_wattsName, *_die, *_measured, *_difference, *_case, *_watts, *_power, *_note;
     NSSlider *_slider;
     NSButton *_load;
     NSSwitch *_flow;
@@ -114,7 +114,9 @@ static NSView *Pair(NSString *name, NSTextField *value) {
     _die.font = [NSFont monospacedDigitSystemFontOfSize:34 weight:NSFontWeightSemibold];
     _measured = Value(); _difference = Value(); _case = Value(); _watts = Value(); _power = Value();
     _measuredRows = Column(@[Pair(@"Measured Chip", _measured), Pair(@"Difference", _difference)], 6);
-    NSView *numbers = Column(@[_measuredRows, Pair(@"Case, Hottest Point", _case), Pair(@"Chip Power", _watts)], 6);
+    NSStackView *watts = (NSStackView *)Pair(@"Chip Power", _watts);
+    _wattsName = watts.arrangedSubviews.firstObject;
+    NSView *numbers = Column(@[_measuredRows, Pair(@"Case, Hottest Point", _case), watts], 6);
 
     _slider = [NSSlider sliderWithValue:10 minValue:1 maxValue:25 target:self action:@selector(powerChanged:)];
     _slider.accessibilityLabel = @"Load power in watts";
@@ -180,7 +182,7 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
 - (void)update:(NSDictionary *)s {
     (void)self.view;
     NSString *mode = s[@"mode"];
-    BOOL sandbox = [mode isEqual:@"sandbox"], replay = [mode isEqual:@"replay"];
+    BOOL sandbox = [mode isEqual:@"sandbox"], replay = [mode isEqual:@"replay"], now = [mode isEqual:@"now"];
     NSMutableArray *keys = [NSMutableArray array], *names = [NSMutableArray array];
     for (NSArray *pair in s[@"sources"]) { [keys addObject:pair.firstObject]; [names addObject:pair.lastObject]; }
     if (![keys isEqual:_sourceKeys]) {
@@ -191,7 +193,8 @@ static NSString *Degrees(id v) { return [v isKindOfClass:NSNumber.class] ? [NSSt
     NSUInteger at = [keys indexOfObject:s[@"source"]];
     if (at != NSNotFound) [_source selectItemAtIndex:at];
     _die.stringValue = Degrees(s[@"die"]);
-    _measuredRows.hidden = sandbox; _sandbox.hidden = !sandbox; _replay.hidden = !replay;
+    _measuredRows.hidden = sandbox; _sandbox.hidden = !sandbox; _replay.hidden = !(replay || now);
+    _wattsName.stringValue = now ? @"Chip Power, Estimated" : @"Chip Power";
     _measured.stringValue = Degrees(s[@"measured"]);
     _difference.stringValue = [s[@"measured"] isKindOfClass:NSNumber.class] ? [NSString stringWithFormat:@"%+.1f °C", [s[@"die"] doubleValue] - [s[@"measured"] doubleValue]] : @"–";
     _case.stringValue = Degrees(s[@"caseMax"]);

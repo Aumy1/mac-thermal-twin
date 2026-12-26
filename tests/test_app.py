@@ -154,6 +154,19 @@ class Server(Shared):
         self.assertIsNone(re.search(r"<(script|link|img)[^>]+(src|href)=", html))  # nothing loaded from outside
         self.assertEqual(html.count("</script>"), 2)
 
+    def test_req30_live_view_uses_the_newest_long_test_of_this_mac(self):
+        self.assertIn('"now": true', self.req("GET", "/twin")[1])
+        self.assertEqual(self.req("GET", "/api/live_model")[0], 403)
+        self.assertEqual(self.api("GET", "live_model")[1], {"fitted": None})  # simulated runs do not count
+        real = [{**r, "simulated": False} for r in self.session.runs()]
+        self.session.runs = lambda: real
+        m = self.api("GET", "live_model")[1]
+        self.assertEqual(m["id"], max(r["id"] for r in real))
+        self.assertAlmostEqual(m["room"], 21, delta=1)
+        t = time.monotonic()
+        self.assertEqual(self.session.live_model(), m)
+        self.assertLess(time.monotonic() - t, 1.0)             # kept, because solving would heat the chip
+
     def test_req19_layout_notes_reach_the_log(self):
         with self.assertLogs("thermal", "INFO") as seen:
             self.assertEqual(self.api("POST", "note", {"text": "layout: ok"})[0], 200)

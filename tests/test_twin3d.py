@@ -1,4 +1,6 @@
+import json
 import math
+import subprocess
 import sys
 import time
 import unittest
@@ -158,6 +160,39 @@ class Solver3D(unittest.TestCase):
         self.assertEqual(set(v["tims"]), set(TIMS))
         self.assertEqual([la["name"] for la in v["layers"]],
                          ["Aluminium case", "Graphite spreader", "Standard paste", "Silicon die"])
+
+    def follow_live(self, room_guess, system=True):
+        """Run the page's own live code (macOS includes a JavaScript engine) on a Mac with known chip power."""
+        page = (ROOT / "ui" / "twin.html").read_text(encoding="utf-8")
+        code = page[page.index("const goal ="):page.index("/* ---------- end live")]
+        m = reduce_model(build_mac())
+        tim = {"rate": m.rate, "drive": m.drive, "chip": m.chip}
+        script = """
+        const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, f) => a + (b - a) * f;
+        %s
+        const t = %s, L = { room: %f, a: null }, out = [];
+        let a = settled(t, 1, 4);
+        for (let s = 0; s < 1500; s++) {
+          const u = s < 300 ? 1 : s < 900 ? 12 : 2; a = step(t, a, 1, u, 4);
+          const die = 21 + chipRise(t, a);
+          follow(t, L, die, %s, 1); out.push([s, u, L.watts, L.room + chipRise(t, L.a) - die, L.room]);
+        }
+        JSON.stringify(out)""" % (code, json.dumps(tim), room_guess, "u + 4" if system else "null")
+        done = subprocess.run(["osascript", "-l", "JavaScript", "-"], input=script, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_req30_live_view_finds_the_chip_power_from_temperature(self):
+        for s, true, found, error, _ in self.follow_live(21):
+            self.assertLess(abs(error), 0.3)                   # the drawn chip sits on the sensor reading
+            if s % 300 > 60 and s % 900 > 60:                  # a minute after each change of load
+                self.assertAlmostEqual(found, true, delta=0.5)
+
+    def test_req30_live_view_survives_bad_inputs(self):
+        for rows in (self.follow_live(25), self.follow_live(17), self.follow_live(21, system=False)):
+            self.assertTrue(all(math.isfinite(v) for r in rows for v in r))
+            self.assertLess(max(abs(r[3]) for r in rows[300:]), 2.5)
+            self.assertAlmostEqual(rows[890][2], 12, delta=2.5)
 
 
 if __name__ == "__main__":

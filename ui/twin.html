@@ -115,6 +115,34 @@ const goal = (t, i, u, w) => (t.drive[i][0] * u + t.drive[i][1] * w) / t.rate[i]
 const settled = (t, u, w) => t.rate.map((_, i) => goal(t, i, u, w));
 const step = (t, a, dt, u, w) => a.map((v, i) => { const g = goal(t, i, u, w); return g + (v - g) * Math.exp(-t.rate[i] * dt); });
 const chipRise = (t, a) => a.reduce((s, v, i) => s + v * t.chip[i], 0);
+
+/* ---------- live, without a test: which chip power explains the temperature just measured? ----------
+   Reading chip power needs the admin password, temperature does not. So the model runs backwards:
+   find the power that puts the simulated chip on the measured temperature, then let that heat spread.
+   system is whole-machine power, used for the heat made outside the chip. */
+const QUICK = .02, LIGHT = 5, ROOM_S = 60, OTHER_MAX = 12;   // more than this is battery charging, which is not heat
+function follow(t, L, die, system, dt) {
+  const own = chipRise(t, settled(t, 1, 0)), rest = u => system == null ? 3 : clamp(system - u, 0, OTHER_MAX);
+  const quick = t.rate.map(r => r > QUICK), near = a => a.reduce((s, v, i) => s + (quick[i] ? v * t.chip[i] : 0), 0);   // heat close to the chip
+  if (!L.a) {   // first reading: assume light use until now, so a hot chip is a recent burst and the case is still cool
+    const need = w => Math.max(.3, (die - L.room - chipRise(t, settled(t, 0, w))) / own);
+    L.w = 3; for (let i = 0; i < 20; i++) L.w = mix(L.w, rest(need(L.w)), .5);
+    L.w = Math.min(L.w, Math.max(0, (die - L.room - .3 * own) / chipRise(t, settled(t, 0, 1))));   // a cool Mac has not warmed up yet
+    L.u = L.watts = need(L.w); L.a = settled(t, Math.min(L.u, LIGHT), L.w); L.usual = L.room; L.room = Math.min(L.room, die - chipRise(t, L.a));
+    const more = (die - L.room - chipRise(t, L.a)) / near(L.a); L.a = L.a.map((v, i) => quick[i] ? v * (1 + more) : v); return L;
+  }
+  L.w = rest(L.watts);
+  const cold = chipRise(t, step(t, L.a, dt, 0, L.w)), per = chipRise(t, step(t, L.a, dt, 1, L.w)) - cold;
+  L.u = clamp((die - L.room - cold) / per, 0, 60); L.a = step(t, L.a, dt, L.u, L.w); L.watts += (L.u - L.watts) * (1 - Math.exp(-dt / 2));
+  // Still too warm with the chip off: heat near the chip left faster than modelled, so take it from the
+  // quick modes and leave the slow ones, which are the case. Anything left over means a cooler room.
+  let over = L.room + chipRise(t, L.a) - die;
+  if (over > 0) { const n = near(L.a);
+    if (n > 0) { const keep = Math.max(0, 1 - over / n); L.a = L.a.map((v, i) => quick[i] ? v * keep : v); over = L.room + chipRise(t, L.a) - die; } }
+  if (L.u === 0 && over > 0) L.room -= over * (1 - Math.exp(-dt / ROOM_S)); else L.room += (L.usual - L.room) * (1 - Math.exp(-dt / 1800));
+  return L;
+}
+/* ---------- end live ---------- */
 function field(t, a, out) {
   out.fill(0);
   a.forEach((v, m) => { const s = t.shape[m]; for (let i = 0; i < out.length; i++) out[i] += v * s[i]; });
@@ -431,7 +459,7 @@ function flow(dt) {
 /* ---------- state and time ---------- */
 const state = { mode: "sandbox", tim: "paste", model: null, sets: {}, which: "assumed", room: 21, watts: 0, other: 3, power: 10, load: true, speed: 20, t: 0, a: null, flow: true, hist: [], run: null, idx: 0, playing: true, top: 60, runs: BOOT.runs || [] };
 const SPEEDS = { sandbox: [1, 20, 100], replay: [1, 20, 100] };
-function useSet(which) { state.which = which; state.model = decode(state.sets[which]); if (!geo) buildLayers(state.model); if (state.run) solveRun(); else resetSandbox(); }
+function useSet(which) { state.which = which; state.model = decode(state.sets[which]); if (!geo) buildLayers(state.model); if (state.run) solveRun(); else resetSandbox(); if (state.mode === "now") startNow(); }
 function resetSandbox(keep) { const m = state.model; if (!keep || !state.a) { state.t = 0; state.a = Object.fromEntries(TIMS.map(k => [k, settled(m.tims[k], .5, state.other)])); state.hist = state.mode === "sandbox" ? [[0, state.room + chipRise(m.tims[state.tim], state.a[state.tim])]] : []; } }
 function solveRun() {   // simulate the whole recording once per TIM, then scrub freely
   const r = state.run, m = state.model, mean = v => v.reduce((s, x) => s + x, 0) / v.length, n = Math.max(1, r.phase.findIndex(p => p !== "idle"));
@@ -450,6 +478,7 @@ function advance(dt) {
   } else if (state.mode === "replay") { const r = state.run, end = r.t[r.t.length - 1];
     if (state.playing) { state.t += dt * state.speed; if (state.t >= end) { state.t = end; state.playing = false; drawPanel(); } }
     let i = state.idx; if (r.t[i] > state.t) i = 0; while (i < r.t.length - 1 && r.t[i + 1] <= state.t) i++; state.idx = i; state.a = Object.fromEntries(TIMS.map(k => [k, r.a[k][i]])); state.watts = r.soc[i]; state.other = r.other[i]; }
+  else if (state.mode === "now" && state.live.all) { const f = 1 - Math.exp(-dt * 4); for (const k of TIMS) state.a[k] = state.a[k].map((v, i) => mix(v, state.live.all[k][i], f)); }   // glide between readings
 }
 async function pollLive() {
   if (state.mode !== "live") return;
@@ -466,25 +495,51 @@ async function pollLive() {
   setTimeout(pollLive, 1000);
 }
 
+function startNow() { const m = state.liveModel; state.live = { room: state.which === "fitted" && m?.room || 21, a: null, t0: performance.now(), last: 0 }; state.liveTop = 0; state.hist = []; pollNow(state.live); }
+async function pollNow(L) {
+  const mine = () => state.mode === "now" && state.live === L;
+  if (!mine()) return;
+  if (!document.hidden) try {   // the sensors rest while nobody is looking
+    const q = await api("now"); if (!mine()) return;
+    if (q.testing) { BOOT.live = true; pick("live"); return; }
+    if (q.die_c != null) {
+      const t = (performance.now() - L.t0) / 1000, dt = t - L.last, first = !L.a; L.last = t; follow(state.model.tims.paste, L, q.die_c, q.system_w, dt);
+      // The other materials get the same power, to show what they would do right now.
+      L.all = Object.fromEntries(TIMS.map(k => [k, k === "paste" ? L.a : first ? settled(state.model.tims[k], Math.min(L.u, LIGHT), L.w) : step(state.model.tims[k], L.all[k], dt, L.u, L.w)]));
+      if (first) state.a = { ...L.all };
+      state.room = L.room; state.watts = L.watts; state.other = L.w; state.t = t; state.hist.push([t, ...TIMS.map(k => L.room + chipRise(state.model.tims[k], L.all[k])), q.die_c]); if (state.hist.length > 1200) state.hist.shift();
+    }
+    if (L.lost) { L.lost = false; drawPanel(); }
+  } catch { if (!mine()) return; if (!L.lost) { L.lost = true; drawPanel(); } }
+  setTimeout(pollNow, 1000, L);
+}
+const rowsOf = s => s.mode === "now" ? s.hist.map(r => [r[0], r[1 + TIMS.indexOf(s.tim)], r[4]]) : s.hist;
+const measuredNow = s => s.mode === "replay" ? s.run.die[s.idx] : s.mode !== "sandbox" && s.hist.length ? s.hist[s.hist.length - 1].at(-1) : null;
+const chipNow = s => s.mode === "now" && !s.live.all ? null : s.room + chipRise(s.model.tims[s.tim], (s.mode === "now" && s.live.all || s.a)[s.tim]);
+const sources = () => [...(BOOT.now && BOOT.token && !BOOT.live ? [["now", "Live, This Mac"]] : []), ["sandbox", "Try It Yourself"], ...(BOOT.live ? [["live", "Live Test"]] : []), ...state.runs.map(r => [String(r.id), runTitle(r)])];
+
 /* ---------- panel ---------- */
 const R = {}, runTitle = r => `${r.label} (test ${r.id})`;
 async function pick(value) {
   if (value === "sandbox") { state.mode = "sandbox"; state.run = null; state.room = 21; state.other = 3; state.a = null; resetSandbox(); }
   else if (value === "live") { state.mode = "live"; state.run = null; state.a = null; state.hist = []; state.live = { n: 0, last: 0 }; resetSandbox(); pollLive(); }
+  else if (value === "now") {
+    state.mode = "now"; state.run = null; state.sets.fitted = state.liveModel?.fitted; useSet(state.sets.fitted ? "fitted" : "assumed");
+    if (!state.liveModel) api("live_model").then(m => { state.liveModel = m; if (state.mode === "now" && m.fitted) { state.sets.fitted = m.fitted; useSet("fitted"); drawPanel(); } }, () => {}); }
   else { const id = +value; if (!state.loaded || state.loaded.id !== id) { R.busy.hidden = false; try { state.loaded = { id, ...(BOOT.token ? await api("twin/" + id) : BOOT.data) }; } catch (e) { R.busy.textContent = e.message; return; } }
     state.sets.fitted = state.loaded.fitted; state.run = state.loaded.run; state.mode = "replay"; state.room = state.run.room; state.t = 0; state.idx = 0; state.playing = true;
     useSet(state.sets.fitted ? "fitted" : "assumed"); if (state.speed === 1) state.speed = 20; }
-  if (state.mode !== "replay" && state.which === "fitted") useSet("assumed"); if (state.mode === "live" && state.which === "gap") useSet("assumed");
+  if (state.mode !== "replay" && state.mode !== "now" && state.which === "fitted") useSet("assumed"); if (state.mode === "live" && state.which === "gap") useSet("assumed");
   drawPanel();
 }
 function drawPanel() {
   const s = state, seg = (items, cur, f) => el("div", { className: "seg" }, items.map(([v, n]) => el("button", { "aria-pressed": String(v === cur), on: { click: () => { f(v); drawPanel(); } } }, n)));
-  const options = [["sandbox", "Try it yourself"], ...(BOOT.live ? [["live", "Live test"]] : []), ...s.runs.map(r => [String(r.id), runTitle(r)])];
+  const options = sources();
   const src = el("select", { "aria-label": "Source", on: { change: e => pick(e.target.value) } }, options.map(([v, n]) => el("option", { value: v }, n))); src.value = s.mode === "replay" ? String(s.loaded.id) : s.mode;
   R.die = el("div", { className: "big" }); R.meas = el("div"); R.case = el("span"); R.pw = el("span"); R.time = el("span"); R.busy = el("p", { className: "small muted", style: "margin-top:8px", hidden: true }, "Building the model for this test. This takes a few seconds."); R.err = el("span");
   const kids = [el("h1", {}, "3D thermal twin"), el("p", { className: "small muted" }, `${MAC.size}-inch MacBook Air, no fan, simplified. `, BOOT.token && !BOOT.embedded && el("a", { href: "/" }, "Back to tests")), el("div", { style: "margin-top:14px" }, src), R.busy,
     R.die, el("p", { className: "small muted" }, "Simulated chip temperature"), el("div", { className: "block" }, s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Measured chip"), R.meas), s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Simulated minus measured"), R.err),
-      el("div", { className: "pair" }, el("span", {}, "Case, hottest point"), R.case), el("div", { className: "pair" }, el("span", {}, "Chip power"), R.pw), el("div", { className: "pair" }, el("span", {}, "Time"), R.time))];
+      el("div", { className: "pair" }, el("span", {}, "Case, hottest point"), R.case), el("div", { className: "pair" }, el("span", {}, s.mode === "now" ? "Chip power, estimated" : "Chip power"), R.pw), el("div", { className: "pair" }, el("span", {}, "Time"), R.time))];
   if (s.mode === "sandbox") {
     const out = el("span", {}, `${s.power} W`), sl = el("input", { type: "range", min: 1, max: 25, step: 1, value: s.power, "aria-label": "Load power in watts", on: { input: e => { s.power = +e.target.value; out.textContent = `${s.power} W`; } } });
     kids.push(el("div", { className: "block" }, el("div", { className: "pair" }, el("h2", { style: "margin:0" }, "Load power"), out), sl, el("div", { className: "row" }, el("button", { className: "main", on: { click: () => { s.load = !s.load; drawPanel(); } } }, s.load ? "Turn load off" : "Turn load on"), el("button", { on: { click: () => { resetSandbox(); } } }, "Start again"))),
@@ -494,18 +549,19 @@ function drawPanel() {
     R.play = el("button", { className: "main", on: { click: () => { const end = s.run.t[s.run.t.length - 1]; if (!s.playing && s.t >= end) s.t = 0; s.playing = !s.playing; drawPanel(); } } }, s.playing ? "Pause" : "Play");
     kids.push(el("div", { className: "block" }, el("h2", {}, "Recording ", s.run.simulated && el("span", { className: "tagsim" }, "Simulated data")), R.scrub, R.play)); }
   if (s.mode === "live") kids.push(el("div", { className: "block" }, el("p", {}, { done: "The test is finished.", error: "The test stopped with an error.", lost: "Lost contact with the app." }[s.live.over] || "Following the test as it runs."), el("p", { className: "small muted", style: "margin-top:6px" }, "Room temperature is set so that the first reading matches.")));
+  else if (s.mode === "now") kids.push(el("div", { className: "block" }, el("p", {}, s.live.lost ? "The sensors are not answering. Trying again." : "Following this Mac as you use it."), el("p", { className: "small muted", style: "margin-top:6px" }, "The chip temperature is measured. Chip power is worked out from it, and the heat in the other layers is simulated.")));
   else kids.push(el("div", { style: "margin-top:12px" }, seg(SPEEDS[s.mode].map(v => [v, v === 1 ? "Real time" : `${v}×`]), s.speed, v => s.speed = v)));
   R.tims = {}; kids.push(el("div", { className: "block" }, el("h2", {}, "Thermal interface material"), TIMS.map(k => { const t = s.model.tims[k]; R.tims[k] = el("span"); return el("label", { className: "tim" }, el("input", { type: "radio", name: "tim", checked: k === s.tim, on: { change: () => { s.tim = k; if (s.mode === "sandbox") s.hist = []; drawPanel(); } } }), el("span", {}, t.name, el("span", { className: "small muted", style: "display:block" }, `${t.k} W/mK, ${t.t_mm.toFixed(2)} mm`)), R.tims[k]); }), R.timNote = el("p", { className: "small muted", style: "margin-top:8px" })));
-  if (s.mode === "replay") kids.push(el("div", { className: "block" }, el("h2", {}, "Model"), s.sets.fitted ? seg([["fitted", "Fitted to this Mac"], ["assumed", "Assumed values"]], s.which, useSet) : null, el("p", { className: "small muted", style: "margin-top:8px" }, s.which === "fitted" ? "Airflow, heat capacity and chip package resistance were tuned to this same recording, so a close match is expected." : s.sets.fitted ? "Nothing is tuned. This shows how far textbook values get you." : "This test was too short to tune the model, so it uses textbook values.")));
+  if (s.mode === "replay" || s.mode === "now") kids.push(el("div", { className: "block" }, el("h2", {}, "Model"), s.sets.fitted ? seg([["fitted", "Fitted to this Mac"], ["assumed", "Assumed values"]], s.which, useSet) : null, el("p", { className: "small muted", style: "margin-top:8px" }, s.mode === "now" ? (s.liveModel?.fitted ? `Tuned to this Mac by ${s.liveModel.label} (test ${s.liveModel.id}).` : !s.liveModel ? "Loading the model tuned to this Mac. Until then it uses textbook values." : "Run a Baseline or Steady test to tune the model to this Mac. Until then it uses textbook values.") : s.which === "fitted" ? "Airflow, heat capacity and chip package resistance were tuned to this same recording, so a close match is expected." : s.sets.fitted ? "Nothing is tuned. This shows how far textbook values get you." : "This test was too short to tune the model, so it uses textbook values.")));
   kids.push(el("div", { className: "block" }, el("label", { className: "check", style: "margin-top:0" }, el("input", { type: "checkbox", checked: s.flow, on: { change: e => s.flow = e.target.checked } }), "Show the heat path"), el("p", { className: "small muted", style: "margin-top:10px" }, "Layers are drawn thicker than they are. Temperatures are solved at true thickness. The dots show the route heat takes and are an illustration.")));
   $("panel").replaceChildren(...kids);
   const lines = [["Simulated", "var(--sim)"], ...(s.mode === "sandbox" ? [] : [["Measured", "var(--meas)"]])];
   $("legend").replaceChildren(el("span", {}, "Chip temperature, °C"), ...lines.map(([n, c]) => el("span", {}, el("i", { style: `background:${c}` }), n)));
 }
 function readouts() {
-  const s = state, die = s.room + chipRise(s.model.tims[s.tim], s.a[s.tim]); let hot = -Infinity; for (let k = 0; k < geo.start[1]; k++) hot = Math.max(hot, rise[k]);
+  const s = state, die = chipNow(s); let hot = -Infinity; for (let k = 0; k < geo.start[1]; k++) hot = Math.max(hot, rise[k]);
   R.die.textContent = `${num(die)} °C`; R.case.textContent = `${num(s.room + hot)} °C`; R.pw.textContent = `${num(s.watts)} W`; R.time.textContent = clock(s.t);
-  const meas = s.mode === "replay" ? s.run.die[s.idx] : s.mode === "live" && s.hist.length ? s.hist[s.hist.length - 1][2] : null;
+  const meas = measuredNow(s);
   if (s.mode !== "sandbox") { R.meas.textContent = `${num(meas)} °C`; R.err.textContent = meas == null ? "–" : `${die > meas ? "+" : ""}${num(die - meas)} °C`; }
   if (R.scrub && s.mode === "replay" && s.playing) R.scrub.value = s.t;
   const p = s.mode === "sandbox" ? s.power : s.watts; for (const k of TIMS) R.tims[k].textContent = `${num(s.room + chipRise(s.model.tims[k], settled(s.model.tims[k], p, s.other)))} °C`;
@@ -523,7 +579,7 @@ theme(); night.addEventListener("change", theme);
 const LCD = { grid: "rgba(255,255,255,.14)", text: "#b8b8c0", ink: "#ffffff", sim: "#ff7a33", meas: "#409cff" };
 function plot(ctx, w, h, big) {
   const k0 = big ? LCD : ui;
-  const s = state, rows = s.mode === "replay" ? null : s.hist, t = rows ? rows.map(r => r[0]) : s.run.t, sim = rows ? rows.map(r => r[1]) : s.run.sim[s.tim], meas = rows ? rows.map(r => r[2]) : s.run.die;
+  const s = state, rows = s.mode === "replay" ? null : rowsOf(s), t = rows ? rows.map(r => r[0]) : s.run.t, sim = rows ? rows.map(r => r[1]) : s.run.sim[s.tim], meas = rows ? rows.map(r => r[2]) : s.run.die;
   if (t.length < 2) return;
   const all = [...sim, ...meas.filter(v => v != null)]; let lo = Infinity, hi = -Infinity; for (const v of all) { if (v < lo) lo = v; if (v > hi) hi = v; } lo = Math.floor(lo / 10) * 10; hi = Math.max(lo + 20, Math.ceil(hi / 10) * 10);
   const f = big ? 26 : 12, L = big ? 62 : 32, B = big ? 40 : 20, t0 = t[0], t1 = t[t.length - 1], X = v => L + (v - t0) / (t1 - t0) * (w - L - 8), Y = v => 8 + (hi - v) / (hi - lo) * (h - B - 8);
@@ -558,12 +614,12 @@ function lively(ms) { busyUntil = Math.max(busyUntil, performance.now() + ms); }
 for (const e of ["pointerdown", "pointermove", "wheel"]) holder.addEventListener(e, () => lively(700), { passive: true });
 lively(5000);
 function frame(ms) {
-  const rate = ms < busyUntil ? 60 : BOOT.live ? 8 : 30;
+  const rate = ms < busyUntil ? 60 : BOOT.live ? 8 : state.mode === "now" ? 15 : 30;
   if (ms - last < 1000 / rate - 3) { requestAnimationFrame(frame); return; }
   const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms;
   if (state.model && state.a) {
     advance(dt); field(state.model.tims[state.tim], state.a[state.tim], rise);
-    let top = state.top; if (state.mode === "sandbox") top = state.room + chipRise(state.model.tims.paste, settled(state.model.tims.paste, Math.max(4, state.power), state.other)); else if (state.mode === "replay") top = Math.max(...TIMS.map(k => state.run.peak?.[k + state.which] ?? 0)) || (top = Math.max(...state.run.sim.paste), (state.run.peak ??= {})["paste" + state.which] = top); else top = Math.max(state.room + 30, ...state.hist.slice(-1).map(r => r[1]), state.liveTop || 0), state.liveTop = top;
+    let top = state.top; if (state.mode === "sandbox") top = state.room + chipRise(state.model.tims.paste, settled(state.model.tims.paste, Math.max(4, state.power), state.other)); else if (state.mode === "replay") top = Math.max(...TIMS.map(k => state.run.peak?.[k + state.which] ?? 0)) || (top = Math.max(...state.run.sim.paste), (state.run.peak ??= {})["paste" + state.which] = top); else top = Math.max(state.room + 30, ...state.hist.slice(-1).map(r => r.at(-1) ?? r[1]), state.liveTop || 0), state.liveTop = top;
     state.top = mix(state.top, top, calm ? 1 : .08);
     pose(dt); paint(state.room, state.room, state.top); flow(dt);
     if (ms - slow > 120) { slow = ms; const die = readouts(); drawChart(); if (now.solid > .1 && ms - lcd > 480) { lcd = ms; drawScreen(die); } $("lo").textContent = `${num(state.room, 0)} °C`; $("hi").textContent = `${num(state.top, 0)} °C`; if (BOOT.embedded) { const q = clamp(Math.round((die - 20) / 85 * 255), 30, 235) * 3; document.documentElement.style.setProperty("--heat", `rgb(${[0, 1, 2].map(i => Math.round(LUT[q + i] * 255))})`); } probe(); if (BOOT.embedded) publish(die); }
@@ -577,15 +633,15 @@ function frame(ms) {
   try { const d = BOOT.token ? await (async () => { $("panel").replaceChildren(el("h1", {}, "3D thermal twin"), el("p", { className: "muted", style: "margin-top:12px" }, "Solving the heat equation for three materials. The first time takes a few seconds.")); return api("twin/0"); })() : BOOT.data; state.sets.assumed = d.assumed; state.sets.gap = d.gap; }
   catch (e) { tell({ failed: e.message }); $("panel").replaceChildren(el("h1", {}, "The 3D view could not start"), el("p", { style: "margin-top:8px" }, e.message)); return; }
   useSet("assumed"); setView(calm ? "exploded" : "whole", true); orbit.r *= Math.max(1, 1.25 / cam.aspect); drawPanel(); requestAnimationFrame(frame);
-  const want = new URLSearchParams(location.search).get("run"); if (BOOT.live) pick("live"); else if (want && state.runs.some(r => String(r.id) === want)) pick(want);
+  const want = new URLSearchParams(location.search).get("run"); if (BOOT.live) pick("live"); else if (!want && BOOT.now && BOOT.token) pick("now"); else if (want && state.runs.some(r => String(r.id) === want)) pick(want);
   if (!calm) setTimeout(() => { if (!moved && view === VIEWS.whole) setView("exploded"); }, 1800);
 })();
 /* ---------- bridge to the Mac app's native controls ---------- */
 const tell = m => window.webkit?.messageHandlers?.app?.postMessage(m);
 function publish(die) {
-  const s = state, replay = s.mode === "replay", p = s.mode === "sandbox" ? s.power : s.watts, meas = replay ? s.run.die[s.idx] : s.mode === "live" && s.hist.length ? s.hist[s.hist.length - 1][2] : null;
+  const s = state, replay = s.mode === "replay", p = s.mode === "sandbox" ? s.power : s.watts, meas = measuredNow(s);
   let hot = -Infinity; for (let k = 0; k < geo.start[1]; k++) hot = Math.max(hot, rise[k]);
-  tell({ twin: { mode: s.mode, source: replay ? String(s.loaded.id) : s.mode, sources: [["sandbox", "Try It Yourself"], ...(BOOT.live ? [["live", "Live Test"]] : []), ...s.runs.map(r => [String(r.id), runTitle(r)])],
+  tell({ twin: { mode: s.mode, source: replay ? String(s.loaded.id) : s.mode, sources: sources(),
     view: Object.keys(VIEWS).find(k => VIEWS[k] === view), die, measured: meas, caseMax: s.room + hot, watts: s.watts, t: s.t, end: replay ? s.run.t[s.run.t.length - 1] : 0, playing: s.playing, simulated: !!(replay && s.run.simulated),
     power: s.power, load: s.load, speed: s.speed, which: s.which, fitted: !!s.sets.fitted, tim: s.tim, flow: s.flow, at: p,
     tims: TIMS.map(k => ({ key: k, name: s.model.tims[k].name, settled: s.room + chipRise(s.model.tims[k], settled(s.model.tims[k], p, s.other)) })) } });
