@@ -12,9 +12,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Dict, Optional
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
-from thermal.stack import mac
+from thermal.stack import AIRS, Stack, mac, model_in_use
 from thermal.fit import FitError
 from thermal.twin3d import EngineError, calibrate, gap_stack, view_model
 
@@ -40,9 +40,10 @@ def page(boot: dict, template: Path = PAGE) -> str:
 
 def twin_page(boot: dict) -> str:
     """The 3D view with its graphics library inside, so it works offline and as a single file."""
-    s = mac()
-    boot = {**boot, "mac": {"w": s.case_w_mm, "d": s.case_d_mm, "x": s.die_x_mm, "y": s.die_y_mm,
-                            "sw": s.sp_w_mm, "sd": s.sp_d_mm, "size": 15 if s.case_w_mm > 320 else 13}}
+    model = boot.pop("model", None) or model_in_use()
+    air, s = AIRS[model], AIRS[model].stack
+    boot = {**boot, "mac": {"w": s.case_w_mm, "d": s.case_d_mm, "x": s.die_x_mm, "y": s.die_y_mm, "die": s.die_mm, "sw": s.sp_w_mm,
+                            "sx": s.die_x_mm + s.sp_dx_mm, "model": model, "name": air.name, "layout": air.layout, "wh": air.battery_wh}}
     return page(boot, TWIN_PAGE).replace("/*THREE*/", THREE_JS.read_text(encoding="utf-8"), 1)
 
 
@@ -200,9 +201,9 @@ class Session:
             return self.reports[run_id]
 
 
-    def _kept(self, file: str, about: str, build: Callable[[], dict]) -> dict:
+    def _kept(self, file: str, about: str, build: Callable[[], dict], stack: Optional[Stack] = None) -> dict:
         """Solving takes several seconds of full CPU, which would disturb a test. Solve once, keep it."""
-        key = hashlib.sha256((repr(mac()) + about).encode())
+        key = hashlib.sha256((repr(stack or mac()) + about).encode())
         for name in ("thermal/twin3d.py", "thermal/stack.py", "native/heat3d.cpp", "bin/heat3d"):
             path = ROOT / name
             key.update(path.read_bytes() if path.exists() else b"")
@@ -221,6 +222,21 @@ class Session:
 
     def _textbook_models(self) -> dict:
         return self._kept("models.json", "", lambda: {"assumed": view_model(), "gap": view_model(stack=gap_stack())})
+
+    def air_models(self, model: str) -> dict:
+        """The textbook models of any MacBook Air, to look at from this Mac."""
+        if model == model_in_use():
+            return self.twin(0)
+        if model not in AIRS:
+            raise LookupError("there is no model for this Mac")
+        s = AIRS[model].stack
+
+        def build() -> dict:
+            if self.running():
+                raise TelemetryError("Solving another Mac would heat this one. Try again when the test is over.")
+            return {"assumed": view_model(stack=s), "gap": view_model(stack=gap_stack(s))}
+        with self.twin_lock:
+            return self._kept(f"models_{model.replace(',', '_')}.json", "", build, s)
 
     def live_model(self) -> dict:
         """The model tuned to this Mac by its newest long test, for the live 3D view. Without one, "fitted" is None."""
@@ -335,7 +351,10 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
                     return self._json({"error": "forbidden"}, 403)
                 embedded = "embedded" in parse_qs(url.query, keep_blank_values=True)
                 boot = {"token": token, "embedded": embedded, "live": session.running(), "now": not session.demo,
-                        "runs": session.runs()}
+                        "runs": session.runs(), "airs": [[k, a.name] for k, a in AIRS.items()], "here": model_in_use()}
+                other = parse_qs(url.query).get("mac", [""])[0]
+                if other in AIRS and other != model_in_use():  # a look at another Air: no live data and no recordings
+                    boot.update(model=other, testing=boot["live"], live=False, now=False, runs=[])
                 return self._send(200, twin_page(boot).encode(), "text/html; charset=utf-8")
             if not self._allowed(True):
                 return self._json({"error": "forbidden"}, 403)
@@ -354,6 +373,8 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
                     return self._json(session.live_model())
                 if method == "GET" and parts[:2] == ["api", "twin"] and len(parts) == 3:
                     return self._json(session.twin(int(parts[2])))
+                if method == "GET" and parts[:2] == ["api", "air"] and len(parts) == 3:
+                    return self._json(session.air_models(unquote(parts[2])))
                 if method == "GET" and parts[:2] == ["api", "file"] and len(parts) == 3:
                     return self._send(200, report_html(session.report(int(parts[2]))).encode(), "text/html; charset=utf-8")
                 if method == "GET" and parts[:2] == ["api", "compare"] and len(parts) == 4:

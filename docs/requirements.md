@@ -35,6 +35,7 @@
 | REQ-29 | Mac app: live readings on demand, and nothing outlives the app | `telemetry/app.py` | `test_req29_*` |
 | REQ-30 | 3D view follows the Mac live, without a password: chip power is found from the measured temperature | `ui/twin.html` | `test_req30_*` |
 | REQ-31 | Battery health, cycles and use per day, saved for longer than macOS keeps them | `telemetry/battery.py` | `test_req31_*` |
+| REQ-32 | Every M-series Air, M1 to M5, has its own model, and can be viewed from any Mac | `thermal/stack.py` | `test_req32_*` |
 
 Not covered by automated tests, because they need the real Mac: live sensor values, the GPU load
 and the native window (`macos/ThermalCheckup.mm`). `doctor`, `probe` and a `smoke` run check those by hand.

@@ -189,6 +189,7 @@ const grain = (base, spread, rx, ry) => { const t = tex(256, 256, (x, w, h) => {
 const rough = grain(190, 120, .8, .8);
 const std = (color, rough = .5, metal = .55, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, transparent: true, ...extra });
 const MAC = BOOT.mac, W = MAC.w / 10, D = MAC.d / 10, KX = W / 30.4, KZ = D / 21.6, wx = x => x / 10 - W / 2, wz = y => D / 2 - y / 10;   // mm to scene
+const M1 = MAC.layout === "m1", DIE = MAC.die / 10, RATIO = M1 ? 1.6 : MAC.layout === "15" ? 1.545 : 1.538, fx = f => (f - .5) * W, fz = f => (f - .5) * D;   // fractions of the case, from the left and from the hinge
 function slabGeo(w, d, h, r, { hole, bev = Math.min(.05, h / 3), low = bev, n = 16, seg = 5 } = {}) {   // rounded slab with smooth edges, bottom at y = 0
   const pos = [], nor = [], idx = [], m = 4 * (n + 1), put = (x, y, z, a, b, c) => (pos.push(x, y, z), nor.push(a, b, c), pos.length / 3 - 1);
   const outline = (a, b, q) => Array.from({ length: m }, (_, i) => { const c = Math.floor(i / (n + 1)), t = (c + i % (n + 1) / n) * Math.PI / 2; return [(c === 1 || c === 2 ? -1 : 1) * (a - q), (c > 1 ? -1 : 1) * (b - q), Math.cos(t), Math.sin(t), q]; });
@@ -230,81 +231,73 @@ function instances(g, geo, m, list) { const im = new THREE.InstancedMesh(geo, m,
 { // bottom case, feet and screws
   rim.add(at(plate(OW, OD, .256, 1.28, body, { hole: [W - .24, D - .24, 1.4], bev: .012, low: .13, n: 28 }), 0, -.008, 0));   // laps over the edge of the heat surface
   for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) rim.add(at(plate(1.3, 1.3, .12, .649, rubber, { bev: .02, low: .05 }), x, -.11, z));
-  for (const [x, z] of [[-14, -9.7], [14, -9.7], [-14, 9.7], [14, 9.7]].map(q => [q[0] * KX, q[1] * KZ])) { rim.add(at(cyl(.17, .03, silver), x, -.012, z)); rim.add(at(cyl(.08, .04, hole, 5), x, -.014, z)); rim.add(at(plate(.5, .5, .012, .249, seam, { bev: .003 }), x, -.0125, z)); }
+  for (const [x, z] of [[-14, -9.7], [14, -9.7], [-14, 9.7], [14, 9.7], ...(M1 ? [[-14, -1], [14, -1], [-5, -10], [5, -10], [-5, 10], [5, 10]] : [])].map(q => [q[0] * KX, q[1] * KZ])) { rim.add(at(cyl(.17, .03, silver), x, -.012, z)); rim.add(at(cyl(.08, .04, hole, 5), x, -.014, z)); rim.add(at(plate(.5, .5, .012, .249, seam, { bev: .003 }), x, -.0125, z)); }
   for (const [x, z] of [[-12.6, -8.4], [12.6, -8.4], [-12.6, 8.4], [12.6, 8.4]].map(q => [q[0] * KX, q[1] * KZ])) rim.add(at(plate(1.42, 1.42, .012, .709, seam, { bev: .003 }), x, -.0125, z));
   // Inside of the case: machined wall, screw posts with brass threads, clips and stiffening ribs. Only seen when taken apart.
   rim.add(at(plate(W - .16, D - .16, .2, 1.3, body, { hole: [W - .5, D - .5, 1.16], bev: .03 }), 0, .22, 0));
-  const posts = [[-14, -9.7], [0, -9.9], [14, -9.7], [-14.2, 0], [14.2, 0], [-14, 9.7], [-5, 9.9], [5, 9.9], [14, 9.7]].map(q => [q[0] * KX, q[1] * KZ]);
-  instances(rim, new THREE.CylinderGeometry(.27, .33, .34, 28), body, posts.map(([x, z]) => [x, .38, z])); instances(rim, new THREE.CylinderGeometry(.16, .16, .03, 24), gold, posts.map(([x, z]) => [x, .555, z])); instances(rim, new THREE.CylinderGeometry(.085, .085, .035, 16), hole, posts.map(([x, z]) => [x, .558, z]));
+  const POST = M1 ? .17 : .34, posts = [[-14, -9.7], [0, -9.9], [14, -9.7], [-14.2, 0], [14.2, 0], [-14, 9.7], [-5, 9.9], [5, 9.9], [14, 9.7]].map(q => [q[0] * KX, q[1] * KZ]);
+  instances(rim, new THREE.CylinderGeometry(.27, .33, POST, 28), body, posts.map(([x, z]) => [x, .21 + POST / 2, z])); instances(rim, new THREE.CylinderGeometry(.16, .16, .03, 24), gold, posts.map(([x, z]) => [x, .215 + POST, z])); instances(rim, new THREE.CylinderGeometry(.085, .085, .035, 16), hole, posts.map(([x, z]) => [x, .218 + POST, z]));
   const clips = []; for (const x of [-10.5, -7, -3, 3, 7, 10.5]) clips.push([x * KX, .43, -D / 2 + .42], [x * KX, .43, D / 2 - .42]); instances(rim, new THREE.BoxGeometry(.9, .1, .22), silver, clips);
   const ribs = []; for (const z of [-7, -4.6, -2.2, 2.2, 4.6, 7]) for (const q of [-1, 1]) ribs.push([q * (W / 2 - .62), .3, z * KZ]); instances(rim, new THREE.BoxGeometry(.7, .14, .1), body, ribs);
 }
-{ // logic board along the hinge, batteries along the front, no fan
-  const BW = 27.6, BD = 8.4;
-  guts.add(at(plate(BW, BD, .1, .5, std(0x15211c, .7, .1)), 0, .1, -5.6));
-  const pcb = tex(2048, 624, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#1a2b24"); g.addColorStop(1, "#13201b"); x.fillStyle = g; x.beginPath(); x.roundRect(0, 0, w, h, 38); x.fill();
-    x.lineWidth = 2; for (let i = 0; i < 260; i++) { x.strokeStyle = rand() < .5 ? "rgba(74,122,98,.42)" : "rgba(40,74,60,.7)"; let a = rand() * w, b = rand() * h; x.beginPath(); x.moveTo(a, b); for (let k = 0; k < 4; k++) { const l = 14 + rand() * 90, q = Math.floor(rand() * 4); a += [l, -l, l * .7, 0][q]; b += [0, 0, l * .7, l][q]; x.lineTo(a, b); } x.stroke(); }
-    for (let i = 0; i < 900; i++) { const a = rand() * w, b = rand() * h; x.fillStyle = "rgba(205,158,78,.75)"; x.beginPath(); x.arc(a, b, 2.4, 0, 7); x.fill(); x.fillStyle = "#101a16"; x.beginPath(); x.arc(a, b, 1, 0, 7); x.fill(); }
+// Where the parts sit, as fractions of the case: [left, right, back, front]. Measured by eye from teardown photos of the
+// M1 13-inch, M2 13-inch and M2 15-inch. Later Airs reuse the M2 body, so they use its layout.
+const PLAN = {
+  m1: { board: [.03, .6, .085, .3], ant: [.09, .91, .03, .078], speakers: [[.012, .078, .24, .47], [.922, .988, .24, .47]], cells: [[.09, .29, .336, .909], [.31, .69, .28, .58], [.71, .91, .336, .909]], open: 2, ctrl: [.36, .64, .59, .625] },
+  13: { board: [.036, .974, .12, .345], ant: [.24, .76, .02, .095], speakers: [[.04, .22, .025, .112], [.78, .96, .025, .112]], cells: [[.026, .48, .38, .6], [.52, .974, .38, .6], [.022, .32, .61, .937], [.68, .978, .61, .937]], open: 3, ctrl: [.39, .61, .625, .735] },
+  15: { board: [.08, .92, .126, .33], ant: [.25, .75, .02, .11], speakers: [[.036, .235, .025, .118], [.765, .964, .025, .118]], cells: [[.032, .484, .355, .583], [.516, .968, .355, .583], [.012, .3, .597, .765], [.7, .988, .597, .765], [.012, .3, .775, .943], [.7, .988, .775, .943]], open: 5, ctrl: [.39, .61, .615, .71] },
+}[MAC.layout], spot = ([a, b, c, d]) => ({ x: fx((a + b) / 2), z: fz((c + d) / 2), w: (b - a) * W, d: (d - c) * D });
+{ // logic board along the hinge, speakers in the corners, no fan. The chips on it are typical, not exact.
+  const B = spot(PLAN.board), BW = B.w, BD = B.d, L = B.x - BW / 2, BACK = B.z - BD / 2, sx = clamp(wx(MAC.x), L + 2.4, L + BW - 2.4), sz = clamp(wz(MAC.y), BACK + 1.7, BACK + BD - 1.7);
+  const pcb = tex(2048, Math.round(2048 * BD / BW), (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#1a2b24"); g.addColorStop(1, "#13201b"); x.fillStyle = g; x.beginPath(); x.roundRect(0, 0, w, h, 26); x.fill();
+    x.lineWidth = 2; for (let i = 0; i < 220; i++) { x.strokeStyle = rand() < .5 ? "rgba(74,122,98,.42)" : "rgba(40,74,60,.7)"; let a = rand() * w, b = rand() * h; x.beginPath(); x.moveTo(a, b); for (let k = 0; k < 4; k++) { const l = 14 + rand() * 90, q = Math.floor(rand() * 4); a += [l, -l, l * .7, 0][q]; b += [0, 0, l * .7, l][q]; x.lineTo(a, b); } x.stroke(); }
+    for (let i = 0; i < 700; i++) { const a = rand() * w, b = rand() * h; x.fillStyle = "rgba(205,158,78,.75)"; x.beginPath(); x.arc(a, b, 2.4, 0, 7); x.fill(); x.fillStyle = "#101a16"; x.beginPath(); x.arc(a, b, 1, 0, 7); x.fill(); }
     x.strokeStyle = "rgba(225,232,228,.5)"; x.fillStyle = "rgba(225,232,228,.6)"; x.font = "15px Helvetica"; x.lineWidth = 1.5;
-    for (let i = 0; i < 46; i++) { const a = 30 + rand() * (w - 120), b = 24 + rand() * (h - 60); x.strokeRect(a, b, 22 + rand() * 40, 14 + rand() * 18); x.fillText("CRULJ"[i % 5] + (100 + i * 7), a, b - 4); }
+    for (let i = 0; i < 34; i++) { const a = 30 + rand() * (w - 120), b = 24 + rand() * (h - 60); x.strokeRect(a, b, 22 + rand() * 40, 14 + rand() * 18); x.fillText("CRULJ"[i % 5] + (100 + i * 7), a, b - 4); }
   });
-  guts.add(at(face(BW - .06, BD - .06, pcb), 0, .203, -5.6));
-  const chip = (x, z, w, d, h, m) => { const c = plate(w, d, h, .08, m); guts.add(at(c, x, .2, z)); return c; };
-  const label = (x, y, z, w, d, lines, color = "rgba(200,203,208,.55)") => { const m = face(w, d, tex(512, Math.round(512 * d / w), (c, tw, th) => { c.fillStyle = color; const f = th / (lines.length + 1.6); c.font = `600 ${Math.min(f, 58)}px Helvetica`; c.textAlign = "center"; lines.forEach((t, i) => c.fillText(t, tw / 2, f * (i + 1.35))); }), { roughness: .5 }); guts.add(at(m, x, y, z)); };
+  guts.add(at(plate(BW, BD, .1, .35, std(0x15211c, .7, .1)), B.x, .1, B.z)); guts.add(at(face(BW - .06, BD - .06, pcb), B.x, .203, B.z));
+  for (const y of [.125, .15, .175]) guts.add(at(plate(BW + .012, BD + .012, .006, .35, gold, { bev: .002 }), B.x, y, B.z));   // copper layers in the edge
+  const taken = [], keep = (x, z, w, d, m = .3) => taken.push([x, z, w + m, d + m]), free = (x, z, w, d) => Math.abs(x - B.x) + w / 2 < BW / 2 - .15 && Math.abs(z - B.z) + d / 2 < BD / 2 - .15 && !taken.some(q => Math.abs(x - q[0]) < (q[2] + w) / 2 && Math.abs(z - q[1]) < (q[3] + d) / 2);
+  const chip = (x, z, w, d, h, m) => { guts.add(at(plate(w, d, h, .08, m), x, .2, z)); keep(x, z, w, d); };
+  const label = (x, y, z, w, d, lines, color = "rgba(200,203,208,.55)") => { const m = face(w, d, tex(512, Math.round(512 * d / w), (c, tw, th) => { c.fillStyle = color; const f = th / (lines.length + 1.6); c.font = `600 ${Math.min(f, 58)}px Helvetica`; c.textAlign = "center"; lines.forEach((s, i) => c.fillText(s, tw / 2, f * (i + 1.35))); }), { roughness: .5 }); guts.add(at(m, x, y, z)); };
   const can = (x, z, w, d, h) => { chip(x, z, w, d, h, shield); guts.add(at(plate(w - .22, d - .22, .025, .1, graphite), x, .2 + h, z));   // metal shield under a graphite sheet
-    const pads = []; for (let i = -w / 2 + .2; i < w / 2; i += .42) pads.push([x + i, .23, z - d / 2 - .03], [x + i, .23, z + d / 2 + .03]); instances(guts, new THREE.BoxGeometry(.18, .05, .07), silver, pads); };
-  can(.2, -4.6, 5, 4, .17); can(-10.3, -6.7, 4.6, 3.3, .15); can(5.9, -7.2, 3.6, 2.3, .15); can(10.4, -5.7, 4.6, 4.4, .15);
-  label(.2, .403, -4.6, 3, 1, ["SoC", "die is on the underside"]);
-  for (const x of [-4.6, -6.2]) { chip(x, -4.9, 1.25, 1.9, .13, black); label(x, .338, -4.9, 1.05, .8, ["MEM", "LPDDR"]); }
-  for (const [x, z] of [[-10.9, -3.1], [-9.1, -3.1]]) { chip(x, z, 1.5, 1.7, .12, black); label(x, .328, z, 1.2, .7, ["NAND"]); }
-  chip(4.9, -3.5, 1.3, 1.3, .1, black); chip(6.9, -3.6, .9, .9, .1, black); chip(-7.9, -8.1, 1.1, 1.1, .1, black); chip(-3.2, -8.3, 1.5, .9, .1, black); chip(2.4, -8.5, .8, .8, .1, black);
+    const pads = [], vents = []; for (let i = -w / 2 + .2; i < w / 2; i += .42) pads.push([x + i, .23, z - d / 2 - .03], [x + i, .23, z + d / 2 + .03]); instances(guts, new THREE.BoxGeometry(.18, .05, .07), silver, pads);
+    guts.add(at(plate(w + .1, d + .1, .05, .12, shield, { hole: [w - .06, d - .06, .06], bev: .01 }), x, .2, z)); for (let i = 0; i < Math.floor(w / .3) - 1; i++) vents.push([x - w / 2 + .35 + i * .3, .204 + h, z - d / 2 + .06], [x - w / 2 + .35 + i * .3, .204 + h, z + d / 2 - .06]); instances(guts, new THREE.CylinderGeometry(.035, .035, .012, 8), hole, vents); };
+  can(sx, sz, 4.2, 2.9, .17); label(sx, .403, sz, 3.4, 1.1, [`${MAC.name.match(/M\d/)[0]} and memory`, "on the underside"]);
+  for (const q of [-1, 1]) for (const e of [-1, 1]) { const x = sx + q * 2.45, z = sz + e * .95; if (free(x, z, .4, .4)) { keep(x, z, .5, .5); screw(guts, x, .25, z, .2); } }   // posts beside the chip
+  const coils = [], coilTops = [];
+  for (const q of [-1, 1]) { let x = sx + q * 3; const room = w => q < 0 ? x - w - L > .3 : L + BW - x - w > .3, mid = w => { const c = x + q * w / 2; x += q * (w + .3); return c; };   // fill each side, working outward from the chip
+    for (const [kind, w] of q < 0 ? [["coil", 1.7], ["nand", 1.35], ["can", 3.8], ["ic", 1.1], ["can", 2.6]] : [["coil", 1.7], ["ic", 1.2], ["can", 3.4], ["nand", 1.35], ["can", 2.4]]) { if (!room(w)) continue; const c = mid(w);
+      if (kind === "can") can(c, B.z + (w > 3 ? -.25 : .3), w, BD - 1.5, .15); else if (kind === "coil") for (const i of [-.45, .45]) for (const z of [-1.35, -.65, .05]) { coils.push([c + i, .29, B.z + z]); coilTops.push([c + i, .385, B.z + z]); keep(c + i, B.z + z, .7, .6, .1); }
+      else if (kind === "nand") for (const z of [-1.05, .85]) { chip(c, B.z + z, 1.3, 1.6, .12, black); label(c, .328, B.z + z, 1.1, .7, ["NAND"]); } else { chip(c, B.z - 1.1, 1, 1, .1, black); chip(c, B.z + .5, .8, .8, .1, black); } } }
+  instances(guts, new THREE.BoxGeometry(.66, .18, .56), std(0x3a3c40, .7, .3), coils); instances(guts, new THREE.CylinderGeometry(.17, .17, .014, 20), std(0x55585d, .5, .5), coilTops);
+  for (const [f, e] of [[.05, 1], [.22, 1], [.42, 1], [.62, 1], [.86, 1], [.3, -1], [.72, -1]]) { const w = 1.4, x = L + clamp(f * BW, 1.3, BW - 1.3), z = B.z + e * (BD / 2 - .35); if (!free(x, z + e * -.1, w - .2, .2)) continue; keep(x, z, w, .4); guts.add(at(box(w, .16, .34, std(0xd9d4c4, .6, 0)), x, .28, z)); guts.add(at(box(w - .16, .05, .16, gold), x, .355, z)); }   // cable sockets
+  for (const x of [L + .45, L + BW * .36, L + BW * .68, L + BW - .45]) for (const e of [-1, 1]) { const z = B.z + e * (BD / 2 - .42); if (!free(x, z, .5, .3)) continue; keep(x, z, .5, .5); guts.add(at(cyl(.3, .02, gold), x, .212, z)); screw(guts, x, .25, z, .2); }
   const parts = [[], [], []], ends = []; let guard = 0;   // resistors, capacitors, inductors in tidy rows
-  const taken = [[.2, -4.6, 5.5, 4.5], [-10.3, -6.7, 5, 3.7], [5.9, -7.2, 4, 2.7], [10.4, -5.7, 5, 4.8], [-5.4, -4.9, 3.2, 2.3], [-10, -3.1, 3.8, 2.1], [4.9, -3.5, 1.7, 1.7], [6.9, -3.6, 1.3, 1.3], [-7.9, -8.1, 1.5, 1.5], [-3.2, -8.3, 1.9, 1.3], [2.4, -8.5, 1.2, 1.2]];
-  while (parts[0].length < 190 && guard++ < 4000) { const x0 = mix(-13.2, 12.6, rand()), z0 = mix(-9.4, -1.8, rand()), n = 2 + Math.floor(rand() * 6), turn = rand() < .5, kind = rand() < .72 ? 0 : rand() < .75 ? 1 : 2;
-    for (let i = 0; i < n; i++) { const x = x0 + (turn ? 0 : i * .27), z = z0 + (turn ? i * .27 : 0); if (x > 13.2 || z > -1.7 || taken.some(q => Math.abs(x - q[0]) < q[2] / 2 && Math.abs(z - q[1]) < q[3] / 2)) continue;
+  while (parts[0].length < 170 && guard++ < 4000) { const x0 = L + rand() * BW, z0 = BACK + rand() * BD, n = 2 + Math.floor(rand() * 6), turn = rand() < .5, kind = rand() < .72 ? 0 : rand() < .75 ? 1 : 2;
+    for (let i = 0; i < n; i++) { const x = x0 + (turn ? 0 : i * .27), z = z0 + (turn ? i * .27 : 0); if (!free(x, z, .1, .1)) continue;
       const k = kind === 2 ? 1.9 : 1; parts[kind].push([x, .225 + .02 * k, z, k, k, k, turn ? 0 : Math.PI / 2]); if (kind < 2) for (const e of [-1, 1]) ends.push([x + (turn ? e * .085 : 0), .245, z + (turn ? 0 : e * .085)]); if (kind === 2) break; } }
   instances(guts, new THREE.BoxGeometry(.15, .075, .1), std(0x9a7c55, .55, .05), parts[0]); instances(guts, new THREE.BoxGeometry(.15, .07, .1), std(0x1b1c1e, .5, .1), parts[1]); instances(guts, new THREE.BoxGeometry(.24, .1, .24), std(0x5b5e63, .45, .6), parts[2]); instances(guts, new THREE.BoxGeometry(.045, .08, .105), silver, ends);
-  for (const [x, z, w] of [[-12.6, -2.1, 1.4], [-.2, -1.95, 2.2], [8.6, -2.6, 1.8], [12.4, -2.5, 1.3], [-5.6, -9.1, 1.6], [9.4, -9.2, 1.5]]) { guts.add(at(box(w, .16, .34, std(0xd9d4c4, .6, 0)), x, .28, z)); guts.add(at(box(w - .16, .05, .16, gold), x, .355, z)); }
-  for (const [z, d] of [[-8.6 * 1, 1.7], [-6.3, 1], [-4.7, 1]]) guts.add(at(box(.9, .3, d, shield), -14.35, .22, z));   // port modules
-  guts.add(at(box(.8, .3, .6, shield), 14.4, .22, -8.4));
-  guts.add(at(plate(24, .55, .16, .2, black), 0, .1, -10.25));                                   // antenna bar at the hinge
-  for (const [x, z] of [[-13.2, -9.1], [-7.2, -9.3], [3.9, -9.2], [13.2, -9.1], [-13.2, -2], [-3.4, -1.95], [3.3, -1.95], [13.2, -2.05]]) { guts.add(at(cyl(.3, .02, gold), x, .212, z)); screw(guts, x, .25, z, .2); }
-  // Copper layers in the board edge, power inductors, crystals and probe points
-  for (const y of [.125, .15, .175]) guts.add(at(plate(BW + .012, BD + .012, .006, .5, gold, { bev: .002 }), 0, y, -5.6));
-  const coils = [], coilTops = [], cans2 = [], points = [];
-  for (let i = 0; i < 6; i++) for (const z of [-7.35, -8.05]) { coils.push([-2.1 + i * .82, .29, z]); coilTops.push([-2.1 + i * .82, .385, z]); }
-  for (const [x, z] of [[3.6, -5.2], [3.6, -4.4], [-7.6, -2.6], [7.9, -2.7], [12.9, -7.9]]) cans2.push([x, .26, z]);
-  for (let i = 0; i < 60; i++) points.push([mix(-13.4, 13.4, rand()), .206, rand() < .5 ? -9.62 : -1.58]);
-  instances(guts, new THREE.BoxGeometry(.66, .18, .56), std(0x3a3c40, .7, .3), coils); instances(guts, new THREE.CylinderGeometry(.17, .17, .014, 20), std(0x55585d, .5, .5), coilTops);
-  instances(guts, new THREE.BoxGeometry(.34, .1, .22), silver, cans2); instances(guts, new THREE.CylinderGeometry(.05, .05, .01, 10), gold, points);
-  // Folded edges and vent holes on the metal shields
-  for (const [x, z, w, d, h] of [[-10.3, -6.7, 4.6, 3.3, .15], [5.9, -7.2, 3.6, 2.3, .15], [10.4, -5.7, 4.6, 4.4, .15]]) {
-    guts.add(at(plate(w + .1, d + .1, .05, .12, shield, { hole: [w - .06, d - .06, .06], bev: .01 }), x, .2, z)); const vents = [];
-    for (let i = 0; i < Math.floor(w / .3) - 1; i++) vents.push([x - w / 2 + .35 + i * .3, .2 + h + .004, z - d / 2 + .06], [x - w / 2 + .35 + i * .3, .2 + h + .004, z + d / 2 - .06]);
-    instances(guts, new THREE.CylinderGeometry(.035, .035, .012, 8), hole, vents); }
-  const wire = (points, rad, m) => guts.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 48, rad, 8), m));
-  for (const [q, x] of [[-1, -9], [1, 9.4]]) { wire([[x, .36, -8.2], [x + q * .3, .39, -8.9], [x + q * 1.4, .38, -9.6], [x + q * 1.9, .3, -10.2]], .05, black); guts.add(at(cyl(.13, .06, gold, 16), x, .36, -8.2)); }   // antenna leads
-  // Display hinges and the screen cable
-  for (const q of [-1, 1]) { const barrel = cyl(.24, 3.4, silver); barrel.rotation.z = Math.PI / 2; guts.add(at(barrel, q * 11.3, .15, -10.35)); for (const i of [-1.2, -.4, .4, 1.2]) { const ring = cyl(.265, .1, shield); ring.rotation.z = Math.PI / 2; guts.add(at(ring, q * 11.3 + i, .15, -10.35)); }
-    guts.add(at(plate(2.6, .8, .08, .1, shield), q * 11.3, .22, -9.75)); for (const i of [-.9, 0, .9]) screw(guts, q * 11.3 + i, .32, -9.75, .13); }
-  guts.add(at(plate(3, 1.3, .03, .1, std(0x1a1a1c, .5, .05)), 1.2, .23, -9.85));
-  // Speakers: rubber surround, grille and lead
-  for (const q of [-1, 1]) { guts.add(at(plate(1.9, 8.15, .2, .55, rubber), q * 13, 0, 3.8)); guts.add(at(plate(1.75, 8, .36, .5, black), q * 13, 0, 3.8));
-    guts.add(at(plate(1.36, 3, .03, .5, std(0x26282b, .55, .3), { hole: [1.14, 2.78, .42], bev: .01 }), q * 13, .355, 2.65)); const holes = []; for (let i = 0; i < 17; i++) for (let k = 0; k < 7; k++) holes.push([q * 13 + (k - 3) * .15, .366, 1.4 + i * .155]); instances(guts, new THREE.CylinderGeometry(.045, .045, .012, 8), hole, holes);
-    guts.add(at(plate(1.2, 2.5, .03, .3, graphite), q * 13, .355, 5.85)); for (const z of [.35, 7.3]) screw(guts, q * 13.55, .39, z, .14);
-    wire([[q * 12.7, .3, -.1], [q * 12.6, .37, -.7], [q * 12.2, .37, -1.3], [q * 12, .32, -1.9]], .045, black); }
+  for (const [z, d] of M1 ? [[2.4, 1], [4, 1]] : [[2.3, 1.7], [4.6, 1], [6.2, 1]]) guts.add(at(box(.9, .3, d, shield), -W / 2 + .75, .22, -D / 2 + z)); guts.add(at(box(.8, .3, .6, shield), W / 2 - .75, .22, -D / 2 + 2.3));   // port modules
+  if (!M1) { const z = fz((PLAN.board[3] + PLAN.cells[0][2]) / 2); guts.add(at(plate(W * .92, .22, .2, .1, silver), 0, .1, z)); for (const q of [-1, 1]) screw(guts, q * W * .465, .3, z, .16); }   // brace between the board and the battery
+  const A = spot(PLAN.ant); guts.add(at(plate(A.w, A.d, .16, .15, M1 ? std(0xcdbf9a, .35, .9) : black), 0, .1, A.z)); guts.add(at(plate(3, A.d * .8, .05, .1, std(0x1a1a1c, .5, .05)), 0, .27, A.z)); for (const q of [-1, 1]) { guts.add(at(plate(A.w * .26, .16, .02, .06, gold, { bev: .004 }), q * A.w * .3, .26, A.z)); for (const f of [.13, .46]) screw(guts, q * A.w * f, .29, A.z + .3, .14); }   // antenna and screen cable
+  for (const q of [-1, 1]) { const barrel = cyl(.24, 3, silver); barrel.rotation.z = Math.PI / 2; guts.add(at(barrel, q * (W / 2 - 3.2), .12, -D / 2 + .35)); }   // hinges
+  PLAN.speakers.map(spot).forEach((s, i) => { const q = i ? 1 : -1, long = s.d > s.w, w = long ? s.w * .62 : s.w * .4, d = long ? s.d * .5 : s.d * .62;   // rubber surround, sound box and driver
+    guts.add(at(plate(s.w, s.d, .2, .3, rubber), s.x, 0, s.z)); guts.add(at(plate(s.w - .15, s.d - .15, .36, .28, M1 ? black : shield), s.x, 0, s.z)); guts.add(at(plate(w, d, .04, .18, M1 ? silver : black), s.x - (long ? 0 : q * s.w * .18), .36, s.z)); guts.add(at(plate(w - .24, d - .24, .03, .12, std(0xc9c5bb, .4, .6)), s.x - (long ? 0 : q * s.w * .18), .39, s.z));
+    for (const e of [-1, 1]) screw(guts, long ? s.x : s.x + e * (s.w / 2 - .3), .39, long ? s.z + e * (s.d / 2 - .3) : s.z, .13); });
 }
 const pack = new THREE.Group(), opened = [], level = [];
-{ // battery: six sealed pouch cells, a controller board and a flat cable. One cell can open up.
+const CELLS = PLAN.cells.map(spot), OPEN = CELLS[PLAN.open], CTRL = spot(PLAN.ctrl);
+{ // battery: sealed pouch cells, a controller board and a flat cable. One cell can open up.
   const print = (tw, th) => tex(tw, th, (x, w, h) => { x.fillStyle = "#1b1c1f"; x.fillRect(0, 0, w, h); for (let i = 0; i < 12000; i++) { x.fillStyle = `rgba(255,255,255,${rand() * .035})`; x.fillRect(rand() * w, rand() * h, 2, 2); }
     x.fillStyle = "rgba(222,224,228,.62)"; x.font = "600 42px Helvetica"; x.fillText("Li-ion cell", 64, 104); x.font = "22px Helvetica"; ["Rechargeable. Do not bend, pierce or heat.", "Replace only as a complete pack."].forEach((s, i) => x.fillText(s, 64, 150 + i * 34));
     x.strokeStyle = "rgba(222,224,228,.62)"; x.lineWidth = 5; x.strokeRect(w - 196, 66, 112, 58); x.fillRect(w - 82, 82, 10, 26); x.beginPath(); x.moveTo(w - 172, 95); x.lineTo(w - 144, 95); x.moveTo(w - 126, 95); x.lineTo(w - 98, 95); x.moveTo(w - 112, 81); x.lineTo(w - 112, 109); x.stroke();
     for (let i = 0; i < 46; i++) x.fillRect(64 + i * 7, h - 118, 1 + (i * 7919 % 4), 54); });
-  const wide = print(1024, 600), tall = print(640, 1376), pouch = std(0x202125, .42, .3), foil = std(0xc9ccd1, .3, .95), flex = std(0x1a1a1c, .5, .05), nickel = std(0xb9bcc0, .28, 1), copper = std(0xc77b45, .34, .95), tape = std(0xe9e9e6, .75, 0);
+  const prints = new Map(), printed = (w, d) => { const k = (w / d).toFixed(1); if (!prints.has(k)) prints.set(k, w > d ? print(Math.round(600 * w / d), 600) : print(640, Math.round(640 * d / w))); return prints.get(k); }, pouch = std(0x202125, .42, .3), foil = std(0xc9ccd1, .3, .95), flex = std(0x1a1a1c, .5, .05), nickel = std(0xb9bcc0, .28, 1), copper = std(0xc77b45, .34, .95), tape = std(0xe9e9e6, .75, 0);
   const cell = (x, z, w, d, open) => { const g = new THREE.Group(), top = new THREE.Group(); g.position.set(x, 0, z);
     g.add(at(plate(w, d, .035, .14, foil, { bev: .008 }), 0, .02, 0));                                     // welded seam around the pouch
-    top.add(plate(w - .28, d - .28, .36, .3, pouch, { bev: .11, low: .05, seg: 8 })); top.add(at(face(w - .62, d - .62, d > w ? tall : wide, { roughness: .42 }), 0, .364, 0));
+    top.add(plate(w - .28, d - .28, .36, .3, pouch, { bev: .11, low: .05, seg: 8 })); top.add(at(face(w - .62, d - .62, printed(w, d), { roughness: .42 }), 0, .364, 0));
     const max = d - .7, fillMat = new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, toneMapped: false, depthWrite: false }); fillMat.userData.most = .5; fillMat.userData.decal = true;
     const bar = new THREE.Mesh(new THREE.BoxGeometry(w - .7, .012, 1), fillMat); bar.position.y = .374; bar.renderOrder = 3; bar.userData = { max }; top.add(bar); level.push(bar);
     g.add(top); pack.add(g);
@@ -312,57 +305,59 @@ const pack = new THREE.Group(), opened = [], level = [];
     const sheet = (mat, tabX, tabMat, k) => { const s = new THREE.Group(); s.add(plate(w - .5, d - .5, .045, .12, mat, { bev: .008 })); if (tabMat) { s.add(at(plate(.62, .5, .02, .05, tabMat, { bev: .004 }), tabX, .012, -d / 2 + .1)); s.add(at(plate(w - .5, .16, .05, .05, tabMat, { bev: .006 }), 0, 0, -d / 2 + .33)); } g.add(s); opened.push([s, k, .05]); };
     const anode = std(0x3d3b3a, .7, .25), cathode = std(0x23262d, .55, .35);
     sheet(anode, -1.4, copper, 1); sheet(tape, 0, null, 2); sheet(cathode, 1.4, nickel, 3); sheet(tape, 0, null, 4); opened.push([top, 5, 0]); };
-  for (const q of [-1, 1]) { cell(q * 2.3, 3.8, 4.1, 8.1); cell(q * 7.95, 1.72, 6.4, 4); cell(q * 7.95, 5.88, 6.4, 4, q > 0);
-    pack.add(at(plate(.34, 7.6, .05, .08, flex), q * 4.55, .2, 3.4));                                       // cable between the cells
-    for (const z of [1, 2.4, 5.2, 6.6]) { pack.add(at(plate(.5, .42, .03, .06, z % 2 > 1 ? copper : nickel), q * 4.62, .25, z)); }
-    for (const x of [1.5, 3.1]) pack.add(at(plate(.6, .5, .03, .06, x < 2 ? copper : nickel), q * x, .12, -.42));
-    for (const x of [1.4, 3.2]) pack.add(at(plate(.5, .9, .02, .08, tape), q * x, .03, 8.1)); for (const x of [6.4, 9.5]) pack.add(at(plate(.5, .9, .02, .08, tape), q * x, .03, 8.1)); }   // pull tabs that release the glue
-  pack.add(at(plate(9.6, .34, .05, .08, flex), 0, .2, -.36)); pack.add(at(plate(5.6, .8, .08, .1, std(0x173026, .6, .1)), 0, .16, -.86));
-  const small = [], caps = []; for (let i = 0; i < 26; i++) (i % 3 ? caps : small).push([-2.5 + i * .2, .265, i % 2 ? -.66 : -1.08]);
+  CELLS.forEach((c, i) => { cell(c.x, c.z, c.w, c.d, i === PLAN.open); const tall = c.d > c.w, inner = c.x < -.1 ? 1 : c.x > .1 ? -1 : 0;
+    for (const e of [-.25, .25]) { if (inner) pack.add(at(plate(.42, .5, .03, .06, e < 0 ? copper : nickel), c.x + inner * (c.w / 2 + .02), .12, c.z + e * c.d)); if (c.z + c.d / 2 > D * .4) pack.add(at(plate(.6, .8, .02, .08, tape), c.x + e * c.w, .03, c.z + c.d / 2 + .1)); }   // cell terminals, and pull tabs that release the glue
+    if (tall && inner) pack.add(at(plate(.3, c.d * .8, .05, .08, flex), c.x + inner * (c.w / 2 + .22), .12, c.z)); });
+  const { x: ox, z: oz, w: ow, d: od } = CTRL, front = CELLS[CELLS.length - 1], reach = front.x - front.w / 2 - ow / 2;
+  pack.add(at(plate(ow, od, .08, .12, std(0x173026, .6, .1)), ox, .16, oz)); if (!M1) for (const q of [-1, 1]) pack.add(at(plate(reach, .5, .05, .08, flex), q * (ow / 2 + reach / 2), .16, oz + od * .2));
+  const cable0 = fz(PLAN.board[3]) - .5, cable1 = oz - od / 2; pack.add(at(plate(.9, cable1 - cable0, .04, .1, flex), M1 ? -W * .2 : 0, .42, (cable0 + cable1) / 2)); pack.add(at(box(1.1, .05, .34, std(0xd9d4c4, .6, 0)), M1 ? -W * .2 : 0, .47, cable0 + .2)); pack.add(at(box(.94, .02, .14, gold), M1 ? -W * .2 : 0, .505, cable0 + .2));   // cable to the logic board
+  const small = [], caps = [], n = Math.floor((ow - .8) / .2); for (let i = 0; i < n; i++) (i % 3 ? caps : small).push([-ow / 2 + .45 + i * .2, .265, oz + (i % 2 ? .32 : -.32) * od]);
   instances(pack, new THREE.BoxGeometry(.12, .06, .09), std(0x9a7c55, .55, .05), caps); instances(pack, new THREE.BoxGeometry(.13, .06, .1), std(0x1b1c1e, .5, .1), small);
-  for (const [x, w] of [[-1.5, .7], [-.4, .46], [.35, .46], [1.6, .8]]) pack.add(at(plate(w, .36, .07, .04, std(0x0e0f11, .45, .1)), x, .24, -.87));
-  pack.add(at(plate(1.25, .9, .045, .1, flex), 0, .24, -1.45)); pack.add(at(box(1.1, .05, .34, std(0xd9d4c4, .6, 0)), 0, .3, -1.72)); pack.add(at(box(.94, .02, .14, gold), 0, .335, -1.72));
+  for (const [f, w] of [[-.3, .8], [-.08, .5], [.1, .5], [.32, .9]]) pack.add(at(plate(w, Math.min(.5, od * .4), .07, .04, std(0x0e0f11, .45, .1)), f * ow, .24, oz));
 }
-pack.scale.set(KX, 1, KZ);
-guts.scale.set(KX, 1, KZ);
-{ // unibody top: keyboard, trackpad and ports
-  const top = .22, U = 1.9, GAP = .3, VP = 1.86, KW = 14.5 * U - GAP, KH = 6 * VP - GAP, kz = -D / 2 + 1.55 + KH / 2, keys = [], marks = [];
+{ // unibody top: keyboard, trackpad and ports. The M1 Air has short function keys and speaker grilles beside the keyboard.
+  const top = .22, U = 1.9, GAP = .3, VP = 1.86, CUT = M1 ? .84 : 0, KW = 14.5 * U - GAP, KH = 6 * VP - GAP - CUT, kz = -D / 2 + 1.55 + KH / 2, keys = [], marks = [];
   deck.add(at(plate(OW, OD, .5, 1.28, body, { bev: .07, low: .012, n: 28 }), 0, top - .5, 0));
   deck.add(at(plate(KW + .34, KH + .34, .012, .36, dark, { bev: .004 }), 0, top - .006, kz));
   const F = n => Array.from({ length: n }, (_, i) => ["F" + (i + 1), 1]), one = s => [...s].map(c => [c, 1]);
   const rows = [[["esc", 1.5], ...F(12), ["id", 1]], [["~\n`", 1], ..."!1 @2 #3 $4 %5 ^6 &7 *8 (9 )0 _- +=".split(" ").map(c => [c[0] + "\n" + c[1], 1]), ["delete", 1.5, 1]], [["tab", 1.5], ...one("QWERTYUIOP"), ["{\n[", 1], ["}\n]", 1], ["|\n\\", 1]],
     [["caps lock", 1.75], ...one("ASDFGHJKL"), [":\n;", 1], ["\"\n'", 1], ["return", 1.75, 1]], [["shift", 2.25], ...one("ZXCVBNM"), ["<\n,", 1], [">\n.", 1], ["?\n/", 1], ["shift", 2.25, 1]], [["fn", 1], ["⌃\ncontrol", 1], ["⌥\noption", 1], ["⌘\ncommand", 1.25], ["", 5], ["⌘\ncommand", 1.25], ["⌥\noption", 1], ["left", 1], ["updown", 1], ["right", 1]]];
   const key = (x, z, w, d) => { const g = slabGeo(w, d, .085, .2, { bev: .03, low: .004, n: 5, seg: 2 }); g.translate(x, top + .004, z); keys.push(g); };
-  rows.forEach((row, r) => { let u = 0; for (const [name, k, right] of row) { const w = k * U - GAP, d = VP - GAP, x0 = u * U, z0 = r * VP, x = x0 + w / 2 - KW / 2, z = z0 + d / 2 - KH / 2 + kz; u += k;
+  rows.forEach((row, r) => { let u = 0; for (const [name, k, right] of row) { const w = k * U - GAP, d = VP - GAP - (r ? 0 : CUT), x0 = u * U, z0 = r * VP - (r ? CUT : 0), x = x0 + w / 2 - KW / 2, z = z0 + d / 2 - KH / 2 + kz; u += k;
     if (name === "left" || name === "right") key(x, z + d / 4 + .02, w, d / 2 - .04); else if (name === "updown") { key(x, z - d / 4 - .02, w, d / 2 - .04); key(x, z + d / 4 + .02, w, d / 2 - .04); } else key(x, z, w, d);
     marks.push([name, x0, z0, w, d, right]); } });
   deck.add(new THREE.Mesh(merge(keys), std(0x0b0b0c, .62, 0)));
   deck.add(at(paper(KW, KH, 4096, c => { c.fillStyle = c.strokeStyle = "#f2f2f4"; c.textBaseline = "middle"; const text = (s, x, y, size, align = "center") => { c.font = `500 ${size}px ${FONT}`; c.textAlign = align; c.fillText(s, x, y); };
     const tri = (x, y, a) => { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(.17, 0); c.lineTo(-.11, .15); c.lineTo(-.11, -.15); c.fill(); c.restore(); };
     for (const [s, x, y, w, d, right] of marks) { const cx = x + w / 2, cy = y + d / 2, two = s.split("\n");
-      if (s === "id") { c.lineWidth = .035; c.strokeStyle = "#6e6e73"; c.beginPath(); c.arc(cx, cy, .52, 0, 7); c.stroke(); }
+      if (s === "id") { c.lineWidth = .035; c.strokeStyle = "#6e6e73"; c.beginPath(); c.arc(cx, cy, M1 ? .3 : .52, 0, 7); c.stroke(); }
       else if (s === "left") tri(cx, y + d * .76, Math.PI); else if (s === "right") tri(cx, y + d * .76, 0); else if (s === "updown") { tri(cx, y + d * .24, -Math.PI / 2); tri(cx, y + d * .76, Math.PI / 2); }
       else if (/^F\d/.test(s)) text(s, cx, cy, .36); else if (two[1]?.length > 1) { text(two[0], x + w - .32, y + .42, .46); text(two[1], cx, y + d - .36, .29); }
-      else if (two.length === 2) { text(two[0], cx, y + d * .3, .5); text(two[1], cx, y + d * .7, .5); } else if (s.length === 1) text(s, cx, cy, .72); else if (s) text(s, right ? x + w - .2 : x + .2, y + d - .36, .34, right ? "right" : "left"); } }), 0, top + .096, kz));
+      else if (two.length === 2) { text(two[0], cx, y + d * .3, .5); text(two[1], cx, y + d * .7, .5); } else if (s.length === 1) text(s, cx, cy, .72); else if (s) text(s, right ? x + w - .2 : x + .2, d < 1 ? cy : y + d - .36, .34, right ? "right" : "left"); } }), 0, top + .096, kz));
   const z1 = kz + KH / 2 + .45, z2 = D / 2 - .45, pw = 13 * KX, pd = z2 - z1;
   deck.add(at(plate(pw + .07, pd + .07, .008, .5, seam, { bev: .003 }), 0, top - .003, (z1 + z2) / 2)); deck.add(at(plate(pw, pd, .016, .47, std(0xdcdee1, .3, .8), { bev: .006 }), 0, top - .003, (z1 + z2) / 2));
   deck.add(at(plate(5.2, .34, .012, .16, seam, { bev: .004 }), 0, top - .068, D / 2 + .035));   // finger notch
   const port = (side, z, len, hgt, m = dark, out = .004) => { const p = plate(hgt, len, .02, hgt / 2 * .98, m, { bev: .003 }); p.rotation.z = -side * Math.PI / 2; deck.add(at(p, side * (OW / 2 - .02 + out), -.03, z)); };
-  port(-1, -D / 2 + 2.3, 1.75, .3); port(-1, -D / 2 + 2.3, 1.2, .1, gold, .008); for (const z of [4.6, 6.2]) { port(-1, -D / 2 + z, .9, .27); port(-1, -D / 2 + z, .62, .07, seam, .008); } port(1, -D / 2 + 2.3, .35, .345);
+  if (!M1) { port(-1, -D / 2 + 2.3, 1.75, .3); port(-1, -D / 2 + 2.3, 1.2, .1, gold, .008); } for (const z of M1 ? [2.4, 4] : [4.6, 6.2]) { port(-1, -D / 2 + z, .9, .27); port(-1, -D / 2 + z, .62, .07, seam, .008); } port(1, -D / 2 + 2.3, .35, .345);
   for (let i = 0; i < 3; i++) port(-1, -D / 2 + 8.2 + i * .22, .07, .07);   // microphones
+  if (M1) { const dots = []; for (const q of [-1, 1]) for (let i = 0; i < 5; i++) for (let k = 0; k < 56; k++) dots.push([q * (KW / 2 + .58 + i * .16), top + .001, kz + (k - 27.5) * KH / 57]); instances(deck, new THREE.CylinderGeometry(.045, .045, .006, 8), hole, dots); }
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, W * .8, 32), black); bar.rotation.z = Math.PI / 2; deck.add(at(bar, 0, .2, -D / 2 + .04));
 }
-const SW = W - 1, SH = SW / 1.545, screen = document.createElement("canvas"); screen.width = 1280; screen.height = Math.round(1280 / 1.545);
+const SW = W - (M1 ? 1.6 : 1), SH = SW / RATIO, BEZEL = M1 ? 1.05 : .5, screen = document.createElement("canvas"); screen.width = 1280; screen.height = Math.round(1280 / RATIO);
 const screenTex = new THREE.CanvasTexture(screen); screenTex.anisotropy = sharp;   // WebKit is slow at converting or flipping a canvas, so this one needs neither
 screenTex.flipY = false;
 { // lid, hinged at the back edge of the deck
   const slab = new THREE.Group(); slab.add(plate(OW, OD, .3, 1.28, body, { bev: .1, low: .04, n: 28 })); slab.add(at(plate(OW - .16, OD - .16, .03, 1.2, std(0x030304, .16, 0), { bev: .008, n: 28 }), 0, -.012, 0));
   const face = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), exact(new THREE.MeshBasicMaterial({ map: screenTex, transparent: true }))); face.material.userData.decal = true;
   for (let u = face.geometry.attributes.uv, i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i));
-  face.rotation.x = Math.PI / 2; face.position.set(0, -.022, D / 2 - .5 - SH / 2); slab.add(face);
+  face.rotation.x = Math.PI / 2; face.position.set(0, -.022, D / 2 - BEZEL - SH / 2); slab.add(face);
   slab.add(at(plate(OW - .05, OD - .05, .05, 1.25, rubber, { hole: [OW - .17, OD - .17, 1.2], bev: .015 }), 0, -.03, 0));   // soft seal around the screen
   const lens = cyl(.085, .008, std(0x10131c, .08, .2)); slab.add(at(lens, 0, -.026, D / 2 - .62)); slab.add(at(cyl(.03, .01, std(0x2b3a66, .05, .4)), 0, -.027, D / 2 - .62)); slab.add(at(cyl(.025, .008, std(0x1d3d24, .4, 0)), .32, -.026, D / 2 - .62));   // camera
   slab.position.z = D / 2; lid.add(slab); lid.position.set(0, .26, -D / 2); deck.add(lid);
+}
+if (M1) { // wedge: 16 mm at the hinge, about 8 mm at the front in this drawing. The top tilts, the underside stays flat.
+  const tilt = new THREE.Group(), slope = .8 / D, drop = .22; [...deck.children].forEach((o, i) => { if (!i) { const p = o.geometry.attributes.position, v = p.array; for (let k = 1; k < v.length; k += 3) { const rise = slope * (D / 2 - v[k + 1]) - drop; v[k] += v[k] > .25 ? rise : 0; } p.needsUpdate = true; o.geometry.computeVertexNormals(); } else tilt.add(o); });
+  tilt.rotation.x = Math.atan(slope); tilt.position.y = slope * D / 2 - drop; deck.add(tilt);
 }
 for (const g of [rim, guts, pack, deck]) g.traverse(o => { if (o.isMesh && !(o.material.isMeshBasicMaterial)) { o.castShadow = !(o.geometry.type === "PlaneGeometry"); o.receiveShadow = true; } });
 // Soft contact shadow, worked out as a blurred rectangle.
@@ -375,7 +370,6 @@ scene.add(ground);
 scene.add(rim, guts, pack, deck);
 
 /* ---------- simulated layers: every coloured surface comes from the solver ---------- */
-const INFO = ["Aluminium case", "Graphite spreader", "Thermal interface", "Silicon die"];
 let geo = null, heat = [], heatCut = [];
 function buildLayers(model) {
   const nx = model.x.length - 1, ny = model.y.length - 1, mid = e => e.slice(1).map((v, i) => (v + e[i]) / 2), xm = mid(model.x), ym = mid(model.y);
@@ -425,9 +419,9 @@ function paint(room, lo, hi) {
 const VIEWS = {
   whole: { name: "Whole Mac", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, pack: .3, deck: .52, open: 1.92, solid: 1, inside: 1, cells: 1, apart: 0, cam: [-.5, 1.2, 84], look: [0, 7.6, -3] },
   exploded: { name: "Exploded", y: [0, 4.4, 7, 8.8], h: [.4, .3, .22, .5], guts: 22.5, pack: 18, deck: 30, open: 1.92, solid: 0, inside: 1, cells: 1, apart: 0, cam: [-.5, 1.14, 96], look: [0, 9.6, 0] },
-  cutaway: { name: "Cutaway", y: [0, 1.5, 2.4, 2.9], h: [1.5, .9, .5, 1.3], guts: 14, pack: 12, deck: 24, open: 1.92, solid: 0, inside: 0, cells: 0, apart: 0, cut: true, cam: [-.16, 1.27, 27], look: [.6, 1.7, -4.6] },
+  cutaway: { name: "Cutaway", y: [0, 1.5, 2.4, 2.9], h: [1.5, .9, .5, 1.3], guts: 14, pack: 12, deck: 24, open: 1.92, solid: 0, inside: 0, cells: 0, apart: 0, cut: true, cam: [-.16, 1.27, 27], look: [wx(MAC.x) + .6, 1.7, wz(MAC.y) + .6] },
   underside: { name: "Underside", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: .3, pack: .3, deck: .52, open: 0, solid: 1, inside: 1, cells: 1, apart: 0, cam: [-.4, 2.3, 64], look: [0, .4, 0] },
-  battery: { name: "Battery", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: 16, pack: 0, deck: 30, open: 1.92, solid: 0, inside: 0, cells: 1, apart: 1, only: true, cam: [-.36, .92, 44], look: [.2, 2.1, 3.2] },
+  battery: { name: "Battery", y: [0, .24, .3, .34], h: [.24, .06, .04, .1], guts: 16, pack: 0, deck: 30, open: 1.92, solid: 0, inside: 0, cells: 1, apart: 1, only: true, cam: [-.36, .86, W * 1.5], look: [W * .11, 2, 3] },
 };
 let view = VIEWS.exploded, now = null, orbit = { th: -.55, ph: 1.2, r: 66, look: [0, 6, -3] }, moved = false;
 const copy = v => ({ ...v, y: [...v.y], h: [...v.h] });
@@ -439,7 +433,7 @@ for (const [k, v] of Object.entries(VIEWS)) $("views").append(el("button", { "da
 const allMats = g => { const s = new Set(); g.traverse(o => o.material && s.add(o.material)); return [...s]; };
 // deck and guts fade separately, so they need their own copies of shared materials
 for (const g of [guts, pack, deck]) { const own = new Map(); g.traverse(o => { if (!o.material) return; if (!own.has(o.material)) { const c = o.material.clone(); c.onBeforeCompile = o.material.onBeforeCompile; own.set(o.material, c); } o.material = own.get(o.material); }); }
-{ let n = 3; lid.traverse(o => o.renderOrder = n++); for (const o of deck.children) if (o !== lid) o.renderOrder = n++; }   // while fading, draw back to front
+{ let n = 3; lid.traverse(o => o.renderOrder = n++); deck.traverse(o => { let q = o; while (q && q !== lid) q = q.parent; if (!q) o.renderOrder = n++; }); }   // while fading, draw back to front
 const deckMats = allMats(deck), gutMats = allMats(guts), packMats = allMats(pack), PARTS = ["guts", "pack", "deck", "open", "solid", "inside", "cells", "apart"];
 let moving = true;   // shadows are redrawn only while parts move
 function pose(dt) {
@@ -481,20 +475,20 @@ function probe() {
 }
 
 /* ---------- labels ---------- */
-const layerName = i => i === 2 ? state.model.tims[state.tim].name : INFO[i];
+const layerName = i => i === 2 ? state.model.tims[state.tim].name : state.model.layers[i].name;
 const tags = Array.from({ length: 9 }, () => { const n = el("div", { className: "tag3" }, el("b"), el("span")); $("tags").append(n); return n; });
 const v3 = new THREE.Vector3();
 function spots() {   // [title, text, x, y, z, 1 to sit on the left] for every label in this view
-  if (view.only) { const b = state.battery, x = 11.2 * KX, z = 5.88 * KZ, lift = k => now.pack + .05 + now.apart * k * 1.25; if (now.apart < .6) return [];
-    return [b && [`${b.charge}% charged`, b.charging ? "Charging now" : b.plugged_in ? "Plugged in, not charging" : "Running on battery", -11.2 * KX, .4, 1.2, 1],
-      b && [b.health == null ? "Charge cycles" : `${b.health}% health`, `${b.cycles} of ${b.rated} cycles`, -11.2 * KX, .4, 4.4, 1], state.batteryC != null && ["Temperature", `${num(state.batteryC)} °C, measured`, -11.2 * KX, .4, 7.4, 1],
-      ["Controller board", "Measures charge, protects the cells", -2.8 * KX, .3, -1, 1], ["One cell, opened up", "An illustration, not to scale", x, lift(5) + .3, z],
+  if (view.only) { const b = state.battery, x = OPEN.x + OPEN.w / 2 - .4, z = OPEN.z, left = CELLS[0].x - CELLS[0].w / 2, lift = k => now.pack + .05 + now.apart * k * 1.25; if (now.apart < .6) return [];
+    return [b && [`${b.charge}% charged`, b.charging ? "Charging now" : b.plugged_in ? "Plugged in, not charging" : "Running on battery", left, .4, fz(.4), 1],
+      b && [b.health == null ? "Charge cycles" : `${b.health}% health`, `${b.cycles} of ${b.rated} cycles`, left, .4, fz(.62), 1], state.batteryC != null && ["Temperature", `${num(state.batteryC)} °C, measured`, left, .4, fz(.84), 1],
+      ["Controller board", "Measures charge, protects the cells", CTRL.x - 2.6, .2, CTRL.z + CTRL.d / 2 + 1.6], ["One cell, opened up", "An illustration, not to scale", x, lift(5) + .3, z],
       ["Separator", "Keeps the two sides apart", x, lift(4), z], ["Cathode", "Holds the lithium when empty", x, lift(3), z], ["Anode, on copper", "Holds the lithium when full", x, lift(1), z]].filter(Boolean); }
   if (view.solid >= .5) return [];
-  const dz = wz(MAC.y), half = [W / 2, MAC.sw / 20, .63, .63], z = view.cut ? dz : 0, zs = [6, dz, dz, dz];
+  const dz = wz(MAC.y), half = [W / 2, wx(MAC.sx) + MAC.sw / 20, wx(MAC.x) + DIE / 2, wx(MAC.x) + DIE / 2], z = view.cut ? dz : 0, zs = [6, dz, dz, dz];
   const list = half.map((x, i) => { let lo = Infinity, hi = -Infinity; for (let k = geo.start[i]; k < geo.start[i + 1]; k++) { lo = Math.min(lo, rise[k]); hi = Math.max(hi, rise[k]); } lo += state.room; hi += state.room;
-    return [layerName(i), hi - lo < .15 ? `${num(hi)} °C` : `${num(lo)} to ${num(hi)} °C`, view.cut ? [7.4, 6.4, .7, .7][i] : x, now.y[i] + now.h[i] / 2, view.cut ? z : zs[i]]; });
-  if (now.inside > .5) list.push(["Logic board", "Not in the heat model", 13.8 * KX, now.guts + .2, -4], ["Battery", "Not in the heat model", 11.2 * KX, now.pack + .3, 4]);
+    return [layerName(i), hi - lo < .15 ? `${num(hi)} °C` : `${num(lo)} to ${num(hi)} °C`, view.cut ? wx(MAC.x) + [7.4, 6.4, .7, .7][i] : x, now.y[i] + now.h[i] / 2, view.cut ? z : zs[i]]; });
+  if (now.inside > .5) list.push(["Logic board", "Not in the heat model", fx(PLAN.board[1]) - .3, now.guts + .2, fz(PLAN.board[3])], ["Battery", `${MAC.wh} Wh, not in the heat model`, OPEN.x + OPEN.w / 2, now.pack + .3, OPEN.z]);
   return list;
 }
 function placeTags() {
@@ -513,11 +507,11 @@ function flow(dt) {
   if (!calm) flowClock += dt * .16;
   const n = Math.min(DOTS, Math.round(state.watts * 8)), cx = wx(MAC.x), cz = wz(MAC.y), y = now.y, h = now.h;
   for (let i = 0; i < DOTS; i++) { const s = seeds[i], u = (s.p + flowClock) % 1, sx = Math.cos(s.a) * s.d, sz = Math.sin(s.a) * s.d;
-    const ax = cx + s.x * 1.1, az = cz + s.z * 1.1, bx = cx + sx * 6, bz = cz + sz * 3.6, ex = clamp(bx + sx * 9, .6 - W / 2, W / 2 - .6), ez = clamp(bz + sz * 8 + 3 * s.d, .6 - D / 2, D / 2 - .6);
+    const ax = cx + s.x * DIE * .87, az = cz + s.z * DIE * .87, bx = (cx + wx(MAC.sx)) / 2 + sx * 6, bz = cz + sz * 3.6, ex = clamp(bx + sx * 9, .6 - W / 2, W / 2 - .6), ez = clamp(bz + sz * 8 + 3 * s.d, .6 - D / 2, D / 2 - .6);
     let x, yy, z; const seg = (a, b) => clamp((u - a) / (b - a), 0, 1);
     if (u < .25) { x = ax; z = az; yy = mix(y[3], y[1] + h[1], seg(0, .25)); } else if (u < .48) { const f = seg(.25, .48); x = mix(ax, bx, f); z = mix(az, bz, f); yy = y[1] + h[1] + .1; }
     else if (u < .6) { x = bx; z = bz; yy = mix(y[1], y[0] + h[0], seg(.48, .6)); } else if (u < .85) { const f = seg(.6, .85); x = mix(bx, ex, f); z = mix(bz, ez, f); yy = y[0] + h[0] + .1; } else { x = ex; z = ez; yy = mix(y[0], y[0] - 2.2, seg(.85, 1)); }
-    if (view.cut) { const p1 = cx + s.x * 1.1, p2 = cx + (s.x < 0 ? -1 : 1) * s.d * 5.6, p3 = p2 + (s.x < 0 ? -1 : 1) * s.d * 6, q = .2 + (s.p * 37 % 1) * .6; z = cz + .06;
+    if (view.cut) { const p1 = cx + s.x * DIE * .87, p2 = cx + (s.x < 0 ? -1 : 1) * s.d * 5.6, p3 = p2 + (s.x < 0 ? -1 : 1) * s.d * 6, q = .2 + (s.p * 37 % 1) * .6; z = cz + .06;
       if (u < .3) { x = p1; yy = mix(y[3] + h[3] * q, y[1] + h[1] * q, seg(0, .3)); } else if (u < .55) { x = mix(p1, p2, seg(.3, .55)); yy = y[1] + h[1] * q; }
       else if (u < .68) { x = p2; yy = mix(y[1] + h[1] * q, y[0] + h[0] * q, seg(.55, .68)); } else if (u < .85) { x = mix(p2, p3, seg(.68, .85)); yy = y[0] + h[0] * q; } else { x = p3; yy = mix(y[0] + h[0] * q, -1.2, seg(.85, 1)); } }
     dotObj.position.set(x, yy, z); const k = i * 7 % DOTS < n ? (view.cut ? .5 : 1) * (1 - seg(.9, 1)) : 0; dotObj.scale.setScalar(k || 1e-4); dotObj.updateMatrix(); dots.setMatrixAt(i, dotObj.matrix); }
@@ -585,7 +579,8 @@ async function pollNow(L) {
 const rowsOf = s => s.mode === "now" ? s.hist.map(r => [r[0], r[1 + TIMS.indexOf(s.tim)], r[4]]) : s.hist;
 const measuredNow = s => s.mode === "replay" ? s.run.die[s.idx] : s.mode !== "sandbox" && s.hist.length ? s.hist[s.hist.length - 1].at(-1) : null;
 const chipNow = s => s.mode === "now" && !s.live.all ? null : s.room + chipRise(s.model.tims[s.tim], (s.mode === "now" && s.live.all || s.a)[s.tim]);
-const sources = () => [...(BOOT.now && BOOT.token && !BOOT.live ? [["now", "Live, This Mac"]] : []), ["sandbox", "Try It Yourself"], ...(BOOT.live ? [["live", "Live Test"]] : []), ...state.runs.map(r => [String(r.id), runTitle(r)])];
+const away = !!BOOT.here && MAC.model !== BOOT.here;   // looking at an Air other than this one
+const sources = () => [...(BOOT.now && BOOT.token && !BOOT.live ? [["now", "Live, This Mac"]] : []), ["sandbox", away ? MAC.name : "Try It Yourself"], ...(BOOT.live ? [["live", "Live Test"]] : []), ...state.runs.map(r => [String(r.id), runTitle(r)]), ...(BOOT.airs || []).filter(([id]) => id !== MAC.model).map(([id, n]) => ["mac:" + id, id === BOOT.here ? "Back to This Mac" : n])];
 
 /* ---------- battery: real charge, health and cycles for the Battery view ---------- */
 let batteryTimer = 0;
@@ -598,6 +593,7 @@ async function readBattery() {
 /* ---------- panel ---------- */
 const R = {}, runTitle = r => `${r.label} (test ${r.id})`;
 async function pick(value) {
+  if (String(value).startsWith("mac:")) { const id = value.slice(4), q = new URLSearchParams(location.search); q.delete("run"); q.delete("mac"); if (id !== BOOT.here) q.set("mac", id); q.set("view", Object.keys(VIEWS).find(k => VIEWS[k] === view)); location.search = q.toString().replace("embedded=&", "embedded&"); return; }
   if (value === "sandbox") { state.mode = "sandbox"; state.run = null; state.room = 21; state.other = 3; state.a = null; resetSandbox(); }
   else if (value === "live") { state.mode = "live"; state.run = null; state.a = null; state.hist = []; state.live = { n: 0, last: 0 }; resetSandbox(); pollLive(); }
   else if (value === "now") {
@@ -614,7 +610,7 @@ function drawPanel() {
   const options = sources();
   const src = el("select", { "aria-label": "Source", on: { change: e => pick(e.target.value) } }, options.map(([v, n]) => el("option", { value: v }, n))); src.value = s.mode === "replay" ? String(s.loaded.id) : s.mode;
   R.die = el("div", { className: "big" }); R.meas = el("div"); R.case = el("span"); R.pw = el("span"); R.time = el("span"); R.busy = el("p", { className: "small muted", style: "margin-top:8px", hidden: true }, "Building the model for this test. This takes a few seconds."); R.err = el("span");
-  const kids = [el("h1", {}, "3D thermal twin"), el("p", { className: "small muted" }, `${MAC.size}-inch MacBook Air, no fan, simplified. `, BOOT.token && !BOOT.embedded && el("a", { href: "/" }, "Back to tests")), el("div", { style: "margin-top:14px" }, src), R.busy,
+  const kids = [el("h1", {}, "3D thermal twin"), el("p", { className: "small muted" }, `${MAC.name.replace(/(M\d.*)/, "MacBook Air $1")}, no fan, simplified. `, BOOT.token && !BOOT.embedded && el("a", { href: "/" }, "Back to tests")), el("div", { style: "margin-top:14px" }, src), R.busy,
     R.die, el("p", { className: "small muted" }, "Simulated chip temperature"), el("div", { className: "block" }, s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Measured chip"), R.meas), s.mode !== "sandbox" && el("div", { className: "pair" }, el("span", {}, "Simulated minus measured"), R.err),
       el("div", { className: "pair" }, el("span", {}, "Case, hottest point"), R.case), el("div", { className: "pair" }, el("span", {}, s.mode === "now" ? "Chip power, estimated" : "Chip power"), R.pw), el("div", { className: "pair" }, el("span", {}, "Time"), R.time))];
   if (s.mode === "sandbox") {
@@ -669,10 +665,10 @@ function plot(ctx, w, h, big) {
 }
 function drawChart() { const c = $("chart"), q = Math.min(devicePixelRatio, 2), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * q) || c.height !== Math.round(h * q)) { c.width = Math.round(w * q); c.height = Math.round(h * q); } const x = c.getContext("2d"); x.setTransform(q, 0, 0, q, 0, 0); x.clearRect(0, 0, w, h); plot(x, w, h, false); }
 function drawScreen(die) {
-  const x = screen.getContext("2d", { alpha: false }), H = 1024 / 1.545, r = 14; x.setTransform(1.25, 0, 0, 1.25, 0, 0); x.fillStyle = "#050506"; x.fillRect(0, 0, 1024, H);
+  const x = screen.getContext("2d", { alpha: false }), H = 1024 / RATIO, r = M1 ? 1 : 14; x.setTransform(1.25, 0, 0, 1.25, 0, 0); x.fillStyle = "#050506"; x.fillRect(0, 0, 1024, H);
   x.save(); x.beginPath(); x.moveTo(r, 0); x.arcTo(1024, 0, 1024, H, r); x.arcTo(1024, H, 0, H, r); x.arcTo(0, H, 0, 0, r); x.arcTo(0, 0, 1024, 0, r); x.clip();
   const g = x.createLinearGradient(0, 0, 1024, H); g.addColorStop(0, "#1b2440"); g.addColorStop(.55, "#12131f"); g.addColorStop(1, "#2a1626"); x.fillStyle = g; x.fillRect(0, 0, 1024, H);
-  x.fillStyle = "#000"; x.beginPath(); x.moveTo(446, 0); x.lineTo(578, 0); x.lineTo(578, 15); x.arcTo(578, 23, 570, 23, 8); x.lineTo(454, 23); x.arcTo(446, 23, 446, 15, 8); x.fill();   // camera notch
+  if (!M1) { x.fillStyle = "#000"; x.beginPath(); x.moveTo(446, 0); x.lineTo(578, 0); x.lineTo(578, 15); x.arcTo(578, 23, 570, 23, 8); x.lineTo(454, 23); x.arcTo(446, 23, 446, 15, 8); x.fill(); }   // camera notch
   x.fillStyle = "#fff"; x.textAlign = "left"; x.font = `600 14px ${FONT}`; x.fillText("Thermal Checkup", 22, 17);
   x.font = `600 112px ${FONT}`; x.fillText(`${num(die)} °C`, 54, 164); x.font = `32px ${FONT}`; x.fillStyle = LCD.text; x.fillText(`Chip, ${num(state.watts)} W`, 60, 214);
   x.translate(40, 262); plot(x, 944, 360, true); x.restore(); screenTex.needsUpdate = true;
@@ -691,7 +687,7 @@ function lively(ms) { busyUntil = Math.max(busyUntil, performance.now() + ms); }
 for (const e of ["pointerdown", "pointermove", "wheel"]) holder.addEventListener(e, () => lively(700), { passive: true });
 lively(5000);
 function frame(ms) {
-  const rate = ms < busyUntil ? 60 : BOOT.live ? 8 : state.mode === "now" ? 15 : 30;
+  const rate = ms < busyUntil ? 60 : BOOT.live || BOOT.testing ? 8 : state.mode === "now" ? 15 : 30;
   if (ms - last < 1000 / rate - 3) { requestAnimationFrame(frame); return; }
   const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms;
   if (state.model && state.a) {
@@ -707,7 +703,7 @@ function frame(ms) {
 (async () => {
   if (BOOT.embedded) { await 0; tell({ ready: "twin" }); }
   size(); new ResizeObserver(size).observe(holder);
-  try { const d = BOOT.token ? await (async () => { $("panel").replaceChildren(el("h1", {}, "3D thermal twin"), el("p", { className: "muted", style: "margin-top:12px" }, "Solving the heat equation for three materials. The first time takes a few seconds.")); return api("twin/0"); })() : BOOT.data; state.sets.assumed = d.assumed; state.sets.gap = d.gap; }
+  try { const d = BOOT.token ? await (async () => { $("panel").replaceChildren(el("h1", {}, "3D thermal twin"), el("p", { className: "muted", style: "margin-top:12px" }, "Solving the heat equation for three materials. The first time takes a few seconds.")); return api(away ? "air/" + encodeURIComponent(MAC.model) : "twin/0"); })() : BOOT.data; state.sets.assumed = d.assumed; state.sets.gap = d.gap; }
   catch (e) { tell({ failed: e.message }); $("panel").replaceChildren(el("h1", {}, "The 3D view could not start"), el("p", { style: "margin-top:8px" }, e.message)); return; }
   useSet("assumed"); setView(calm ? "exploded" : "whole", true); orbit.r *= Math.max(1, 1.25 / cam.aspect); drawPanel(); requestAnimationFrame(frame);
   const want = new URLSearchParams(location.search).get("run"); if (BOOT.live) pick("live"); else if (!want && BOOT.now && BOOT.token) pick("now"); else if (want && state.runs.some(r => String(r.id) === want)) pick(want);

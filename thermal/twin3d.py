@@ -49,7 +49,6 @@ TIMS = {
     "graphene": Tim("Graphene pad", 25.0, 0.10, 2000, 750),
     "liquid": Tim("Liquid metal", 40.0, 0.03, 6440, 296),
 }
-GRAPHITE_KZ = 10.0
 
 
 @dataclass(frozen=True)
@@ -125,7 +124,7 @@ def build_mac(tim: str = "paste", stack: Optional[Stack] = None, cal: Calibratio
     s, t = stack or mac(), TIMS[tim]
     case = Material("Aluminium case", s.case_k, s.case_k, 2700, 896, 1)
     die = Material("Silicon die", s.die_k, s.die_k, 2330, 770, 0)
-    graphite = Material("Graphite spreader", s.sp_k, GRAPHITE_KZ, 1900, 750)
+    graphite = Material(s.sp_name, s.sp_k, s.sp_kz, s.sp_rho, s.sp_cp)
     paste = Material(t.name, t.k, t.k, t.rho, t.cp)
     die_area = (s.die_mm / 1000) ** 2
 
@@ -141,7 +140,7 @@ def build_mac(tim: str = "paste", stack: Optional[Stack] = None, cal: Calibratio
     def span(c: float, w: float) -> Tuple[float, float]:
         return c - w / 2, c + w / 2
     dx, dy = span(s.die_x_mm, s.die_mm), span(s.die_y_mm, s.die_mm)
-    gx, gy = span(s.die_x_mm, s.sp_w_mm), span(s.die_y_mm, s.sp_d_mm)
+    gx, gy = span(s.die_x_mm + s.sp_dx_mm, s.sp_w_mm), span(s.die_y_mm + s.sp_dy_mm, s.sp_d_mm)
     layers = [
         Layer(case.name, case, (0, s.case_w_mm), (0, s.case_d_mm), s.case_t_mm, 2, 1 / s.contact_h),
         Layer(graphite.name, graphite, gx, gy, s.sp_t_mm, 2),
@@ -250,10 +249,10 @@ def _pack(values: Sequence[float]) -> dict:
     return {"scale": top / 32767, "data": base64.b64encode(raw).decode()}
 
 
-def gap_stack() -> Stack:
+def gap_stack(stack: Optional[Stack] = None) -> Stack:
     """A stock-like Air: the spreader does not touch the bottom lid. The real machine also loses
     heat through the keyboard side, which this leaves out, so the result reads too hot."""
-    return replace(mac(), contact_h=AIR_GAP_H)
+    return replace(stack or mac(), contact_h=AIR_GAP_H)
 
 
 def view_model(cal: Calibration = Calibration(), stack: Optional[Stack] = None) -> dict:

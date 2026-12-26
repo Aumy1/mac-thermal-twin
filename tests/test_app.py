@@ -154,6 +154,20 @@ class Server(Shared):
         self.assertIsNone(re.search(r"<(script|link|img)[^>]+(src|href)=", html))  # nothing loaded from outside
         self.assertEqual(html.count("</script>"), 2)
 
+    def test_req32_other_airs_can_be_viewed(self):
+        page = self.req("GET", "/twin?mac=MacBookAir10,1")[1]
+        self.assertIn('"layout": "m1"', page)
+        self.assertIn('"now": false', page)                    # no live numbers from this Mac on another one
+        self.assertIn('"runs": []', page)
+        self.assertIn('"layout": "15"', self.req("GET", "/twin?mac=<script>")[1])
+        self.assertEqual(self.api("GET", "air/Mac99,1")[0], 400)
+        status, d = self.api("GET", "air/MacBookAir10%2C1")
+        self.assertEqual(status, 200)
+        self.assertEqual(d["assumed"]["layers"][1]["name"], "Aluminium plate")
+        self.assertEqual(self.api("GET", "air/Mac17,4")[1], self.session.twin(0))
+        self.session.running = lambda: True                    # solving would heat the chip being tested
+        self.assertEqual(self.api("GET", "air/Mac14,2")[0], 400)
+
     def test_req30_live_view_uses_the_newest_long_test_of_this_mac(self):
         self.assertIn('"now": true', self.req("GET", "/twin")[1])
         self.assertEqual(self.req("GET", "/api/live_model")[0], 403)

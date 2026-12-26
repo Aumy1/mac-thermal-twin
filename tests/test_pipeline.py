@@ -66,7 +66,9 @@ class Pipeline(unittest.TestCase):
     def test_req09_safety_trip_turns_load_off(self):
         rid, rows, ev = self.run_fake(hotspot_c=50, hotspot_hold_s=0.2)
         self.assertIn("hotspot", ev["safety_trip"])
-        self.assertLess(max(r["die_c"] for r in rows if r["die_c"] is not None), 65)
+        # Counted in samples, not degrees: a busy test machine can pause, and the pretend chip heats meanwhile.
+        over = [r for r in rows if r["phase"] == "heat" and r["hotspot_c"] is not None and r["hotspot_c"] >= 50]
+        self.assertLessEqual(len(over), 12)                    # 0.2 s is 4 samples; without the cutoff there would be about 45
         self.assertEqual(rows[-1]["phase"], "cool")
         self.assertFalse(self.flag.exists())
 

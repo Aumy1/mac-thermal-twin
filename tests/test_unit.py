@@ -83,12 +83,22 @@ class Sensors(unittest.TestCase):
     def test_req03_m3_hottest_core_reaches_the_safety_check(self):
         self.assertEqual(DieAggregator()(SensorFrame(smc={"Te05": 60, "Tf04": 104})).hotspot_c, 104)
 
-    def test_air_size_comes_from_the_model_number(self):
-        from thermal.stack import size_of
-        for m in ("MacBookAir10,1", "Mac14,2", "Mac15,12", "Mac16,12", "Mac17,3"):
-            self.assertEqual(size_of(m), "13", m)
-        for m in ("Mac14,15", "Mac15,13", "Mac16,13", "Mac17,4"):
-            self.assertEqual(size_of(m), "15", m)
+    def test_req32_every_air_has_its_own_model(self):
+        from thermal import stack
+        small, big = ("MacBookAir10,1", "Mac14,2", "Mac15,12", "Mac16,12", "Mac17,3"), ("Mac14,15", "Mac15,13", "Mac16,13", "Mac17,4")
+        self.assertEqual(set(stack.AIRS), set(small + big))
+        for models, inches, width in ((small, 13, 304.1), (big, 15, 340.4)):
+            for m in models:
+                a = stack.AIRS[m]
+                self.assertEqual((a.inches, a.stack.case_w_mm), (inches, width), m)
+                self.assertAlmostEqual(a.stack.die_mm ** 2 / a.die_mm2, 1, delta=0.01, msg=m)   # drawn and solved at its size
+        self.assertEqual(stack.AIRS["MacBookAir10,1"].stack.case_d_mm, 212.4)
+        try:
+            self.assertEqual(stack.use_mac("Mac14,2"), "Mac14,2")
+            self.assertEqual(stack.mac().case_d_mm, 215.0)
+            self.assertEqual(stack.use_mac("Mac99,1"), stack.DEFAULT)   # not an Air we know
+        finally:
+            stack.use_mac(stack.DEFAULT)
 
     def test_req03_source_never_changes_midrun(self):
         a = DieAggregator()
